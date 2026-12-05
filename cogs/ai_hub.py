@@ -799,18 +799,54 @@ class AIHub(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
-        """在伺服器內直接 @提及機器人即可跟 AI 對話或用自然語言管理伺服器"""
+        """@提及機器人、或直接回覆機器人訊息（包含只丟表情符號/貼圖）都會自然互動回覆"""
         if message.author.bot or not message.guild or not self.bot.user:
             return
-        if self.bot.user not in message.mentions:
+
+        is_mentioned = self.bot.user in message.mentions
+        replied_bot_text = ""
+        is_reply_to_bot = False
+
+        if message.reference and message.reference.message_id:
+            ref_msg = message.reference.resolved
+            if ref_msg is None:
+                try:
+                    ref_msg = await message.channel.fetch_message(message.reference.message_id)
+                except Exception:
+                    ref_msg = None
+            if isinstance(ref_msg, discord.Message) and ref_msg.author.id == self.bot.user.id:
+                is_reply_to_bot = True
+                replied_bot_text = (ref_msg.content or "")[:200]
+
+        if not (is_mentioned or is_reply_to_bot):
             return
+
         content = re.sub(rf"<@!?{self.bot.user.id}>", "", message.content).strip()
-        if not content:
+
+        # 解析自訂表情符號 <:name:id> 與貼圖，讓 AI 知道對方丟了什麼表情
+        custom_emojis = re.findall(r"<a?:([a-zA-Z0-9_]+):(\d+)>", content)
+        sticker_names = [s.name for s in message.stickers] if message.stickers else []
+
+        if not content and not sticker_names:
             return
+
+        prompt_parts = []
+        if replied_bot_text:
+            prompt_parts.append(f"（對方回覆了你上一則訊息：「{replied_bot_text}」）")
+        if custom_emojis:
+            emoji_desc = ", ".join(f":{name}:" for name, _ in custom_emojis)
+            prompt_parts.append(f"（對方傳了自訂表情符號：{emoji_desc}，你可以在回覆中輕鬆吐槽或自然接梗）")
+        if sticker_names:
+            prompt_parts.append(f"（對方傳了貼圖：{', '.join(sticker_names)}）")
+        if content:
+            prompt_parts.append(content)
+
+        final_prompt = "\n".join(prompt_parts)
+
         async with message.channel.typing():
             try:
                 text, action_embed, action_view = await handle_ai_with_actions(
-                    self.bot.db, message.guild, message.channel, message.author, content
+                    self.bot.db, message.guild, message.channel, message.author, final_prompt
                 )
                 if action_embed:
                     if action_view:
