@@ -278,21 +278,11 @@ def create_web_app(bot) -> FastAPI:
         resp.set_cookie("hh_session", sid, httponly=True, samesite="lax", max_age=86400)
         return resp
 
-    def _get_base_url(request: Request) -> str:
-        pub = (getattr(bot, "public_web_url", "") or "").strip().rstrip("/")
-        if pub and pub.startswith("https://"):
-            return pub
-        proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "https"
-        host = request.headers.get("x-forwarded-host") or request.headers.get("host")
-        if host:
-            return f"{proto}://{host}".rstrip("/")
-        return WEB_BASE_URL.rstrip("/")
-
     @app.get("/auth/login")
-    async def auth_login(request: Request):
+    async def auth_login():
         if not (DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET):
             raise HTTPException(status_code=503, detail="尚未設定 DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET")
-        base_url = _get_base_url(request)
+        base_url = (getattr(bot, "public_web_url", "") or WEB_BASE_URL).rstrip("/")
         params = urlencode(
             {
                 "client_id": DISCORD_CLIENT_ID,
@@ -304,10 +294,10 @@ def create_web_app(bot) -> FastAPI:
         return RedirectResponse(f"https://discord.com/api/oauth2/authorize?{params}")
 
     @app.get("/auth/callback")
-    async def auth_callback(request: Request, code: str = ""):
+    async def auth_callback(code: str = ""):
         if not code:
             return RedirectResponse("/")
-        base_url = _get_base_url(request)
+        base_url = (getattr(bot, "public_web_url", "") or WEB_BASE_URL).rstrip("/")
         async with aiohttp.ClientSession() as http:
             token_resp = await http.post(
                 "https://discord.com/api/oauth2/token",
