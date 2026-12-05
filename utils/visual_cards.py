@@ -38,6 +38,7 @@ _ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def _find_font_path(bold: bool = True) -> str | None:
     """自動尋找系統支援繁體中文的字型（Windows / Linux 容器相容）"""
     candidates = [
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts", "NotoSansTC.ttf"),
         # Windows 繁體中文微軟正黑體
         "C:/Windows/Fonts/msjhbd.ttc" if bold else "C:/Windows/Fonts/msjh.ttc",
         "C:/Windows/Fonts/msjh.ttc",
