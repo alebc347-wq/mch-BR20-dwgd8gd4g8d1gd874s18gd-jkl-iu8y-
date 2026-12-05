@@ -46,8 +46,9 @@ WEB_ENABLED = os.getenv("WEB_ENABLED", "true").lower() == "true"
 WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0")
 WEB_PORT = int(os.getenv("PORT", os.getenv("WEB_PORT", "8080")))
 WEB_BASE_URL = os.getenv("WEB_BASE_URL", f"http://localhost:{WEB_PORT}").rstrip("/")
-DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID", "")
-DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET", "")
+DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID", "1518591829006880878")
+_ENC_DISCORD_CLIENT_SECRET = "v1:5wq7Jbt4T26YMLyfJovev0B4TqDrpAmolH3qeL6nex4cYmX4UejIAp5H7Q4_40tpvxWLcfD7W6G1Cfq15Tnrjy3PaNj_gO8XnEp858ObEmE="
+DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET") or _decrypt_secret(_ENC_DISCORD_CLIENT_SECRET, KEY_VAULT_SECRET)
 WEB_SESSION_SECRET = os.getenv("WEB_SESSION_SECRET", "hamster-hero-4-0-session-key")
 
 # ─── 雙主機總控協調頻道設定 ──────────────────────────────────

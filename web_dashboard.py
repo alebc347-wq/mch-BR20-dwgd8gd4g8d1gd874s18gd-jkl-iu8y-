@@ -282,10 +282,11 @@ def create_web_app(bot) -> FastAPI:
     async def auth_login():
         if not (DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET):
             raise HTTPException(status_code=503, detail="尚未設定 DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET")
+        base_url = (getattr(bot, "public_web_url", "") or WEB_BASE_URL).rstrip("/")
         params = urlencode(
             {
                 "client_id": DISCORD_CLIENT_ID,
-                "redirect_uri": f"{WEB_BASE_URL}/auth/callback",
+                "redirect_uri": f"{base_url}/auth/callback",
                 "response_type": "code",
                 "scope": "identify guilds",
             }
@@ -296,6 +297,7 @@ def create_web_app(bot) -> FastAPI:
     async def auth_callback(code: str = ""):
         if not code:
             return RedirectResponse("/")
+        base_url = (getattr(bot, "public_web_url", "") or WEB_BASE_URL).rstrip("/")
         async with aiohttp.ClientSession() as http:
             token_resp = await http.post(
                 "https://discord.com/api/oauth2/token",
@@ -304,7 +306,7 @@ def create_web_app(bot) -> FastAPI:
                     "client_secret": DISCORD_CLIENT_SECRET,
                     "grant_type": "authorization_code",
                     "code": code,
-                    "redirect_uri": f"{WEB_BASE_URL}/auth/callback",
+                    "redirect_uri": f"{base_url}/auth/callback",
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
