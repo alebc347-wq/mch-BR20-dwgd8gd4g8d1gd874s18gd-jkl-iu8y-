@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: hamster-hero-4
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
+      - key: WEB_ENABLED
+        value: "true"
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: KEY_VAULT_SECRET
+        sync: false

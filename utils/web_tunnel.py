@@ -65,7 +65,14 @@ async def _ensure_cloudflared_binary(bot) -> str | None:
 
 
 async def start_public_tunnel(bot, port: int) -> None:
-    """背景啟動公網隧道並擷取公開 HTTPS 網址"""
+    """若主機已有固定公開 HTTPS 網址（如 Render/Koyeb）直接使用，否則自動啟動 Cloudflare 隧道"""
+    from config import WEB_BASE_URL
+    if WEB_BASE_URL.startswith("https://") and "localhost" not in WEB_BASE_URL:
+        bot.public_web_url = WEB_BASE_URL
+        bot.web_tunnel_status = "已連線（固定公開 HTTPS 網址）"
+        print(f"🌍 偵測到固定公開網址，略過臨時隧道：{bot.public_web_url}")
+        return
+
     bot.web_tunnel_status = "正在建立公開 HTTPS 隧道..."
     cf_bin = await _ensure_cloudflared_binary(bot)
 

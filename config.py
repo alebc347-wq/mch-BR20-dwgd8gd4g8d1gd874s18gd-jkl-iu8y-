@@ -45,7 +45,12 @@ PRO_AI_MONTHLY_TOKEN_LIMIT = int(os.getenv("PRO_AI_MONTHLY_TOKEN_LIMIT", "60000"
 WEB_ENABLED = os.getenv("WEB_ENABLED", "true").lower() == "true"
 WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0")
 WEB_PORT = int(os.getenv("PORT", os.getenv("WEB_PORT", "8080")))
-WEB_BASE_URL = os.getenv("WEB_BASE_URL", f"http://localhost:{WEB_PORT}").rstrip("/")
+_AUTO_PUBLIC_URL = (
+    os.getenv("WEB_BASE_URL")
+    or os.getenv("RENDER_EXTERNAL_URL")
+    or (f"https://{os.getenv('KOYEB_PUBLIC_DOMAIN')}" if os.getenv("KOYEB_PUBLIC_DOMAIN") else "")
+)
+WEB_BASE_URL = (_AUTO_PUBLIC_URL or f"http://localhost:{WEB_PORT}").rstrip("/")
 DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID", "1518591829006880878")
 _ENC_DISCORD_CLIENT_SECRET = "v1:5wq7Jbt4T26YMLyfJovev0B4TqDrpAmolH3qeL6nex4cYmX4UejIAp5H7Q4_40tpvxWLcfD7W6G1Cfq15Tnrjy3PaNj_gO8XnEp858ObEmE="
 DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET") or _decrypt_secret(_ENC_DISCORD_CLIENT_SECRET, KEY_VAULT_SECRET)
