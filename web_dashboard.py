@@ -1,5 +1,5 @@
 """
-倉鼠勇者 4.0 — 內建輕量網頁控制中心 (FastAPI + Discord OAuth2)
+倉鼠勇者4.0 — 內建輕量網頁控制中心 (FastAPI + Discord OAuth2)
 隨機器人同進程啟動，零額外服務開銷，提供：
 1. Discord OAuth2 登入連線
 2. 線上管理伺服器 AI 設定與線上即時調用 AI

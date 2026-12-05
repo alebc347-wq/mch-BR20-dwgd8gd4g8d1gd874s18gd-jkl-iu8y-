@@ -4,7 +4,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 echo ========================================================
-echo   🐹 倉鼠勇者 4.0 — 開發者一鍵清理・驗證・打包・上傳工具
+echo   🐹 倉鼠勇者4.0 — 開發者一鍵清理・驗證・打包・上傳工具
 echo ========================================================
 echo.
 
@@ -28,7 +28,7 @@ if %ERRORLEVEL% neq 0 (
 echo ✅ 語法與單元測試全數通過！
 echo.
 
-echo [3/5] 📦 正在產生最新 3.0 超輕量更新包 (update_pack.zip)...
+echo [3/5] 📦 正在產生最新 4.0 超輕量更新包 (update_pack.zip)...
 python build_update_pack.py --no-clean
 echo.
 
@@ -39,7 +39,7 @@ echo.
 set /p COMMIT_MSG="請輸入 Commit 訊息 (直接按 Enter 自動套用預設訊息): "
 if "%COMMIT_MSG%"=="" (
     for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd_HH:mm"') do set NOW_TS=%%i
-    set COMMIT_MSG=chore: 倉鼠勇者 3.0 更新與打包 (!NOW_TS!)
+    set COMMIT_MSG=chore: 倉鼠勇者4.0 更新與打包 (!NOW_TS!)
 )
 
 git add -A

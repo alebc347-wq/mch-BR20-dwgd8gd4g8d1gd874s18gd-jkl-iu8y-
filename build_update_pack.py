@@ -1,5 +1,5 @@
 """
-倉鼠勇者 3.0 — 開發者極輕量更新包打包工具 (Update Pack Builder 3.0)
+倉鼠勇者4.0 — 開發者極輕量更新包打包工具 (Update Pack Builder 4.0)
 功能：
 1. 打包前自動清理 __pycache__ 與暫存垃圾檔
 2. 僅打包核心程式碼 (main.py, config.py, requirements.txt, .env.example, cogs/, utils/)

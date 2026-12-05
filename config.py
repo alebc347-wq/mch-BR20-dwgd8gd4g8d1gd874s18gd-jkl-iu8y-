@@ -12,12 +12,12 @@ load_dotenv(dotenv_path=env_path, override=True)
 
 # ─── Bot 基本設定 ───────────────────────────────────────────
 BOT_VERSION = "4.0.0"
-BOT_NAME = "倉鼠勇者 4.0"
+BOT_NAME = "倉鼠勇者4.0"
 BOT_TOKEN = os.getenv("DISCORD_TOKEN", "")
 BOT_PREFIX = os.getenv("BOT_PREFIX", ".")
 OWNER_ID = int(os.getenv("OWNER_ID", "0"))
 
-# ─── 倉鼠勇者 4.0 官方 AI 引擎設定（密文存 GitHub，主金鑰放主機 .env） ──
+# ─── 倉鼠勇者4.0 官方 AI 引擎設定（密文存 GitHub，主金鑰放主機 .env） ──
 from utils.secret_vault import decrypt_secret as _decrypt_secret
 
 KEY_VAULT_SECRET = os.getenv("KEY_VAULT_SECRET", "").strip()
@@ -41,7 +41,7 @@ OFFICIAL_CLOUDFLARE_ACCOUNT_ID = os.getenv("OFFICIAL_CLOUDFLARE_ACCOUNT_ID", "")
 PRO_AI_MONTHLY_REQUEST_LIMIT = int(os.getenv("PRO_AI_MONTHLY_REQUEST_LIMIT", "120"))
 PRO_AI_MONTHLY_TOKEN_LIMIT = int(os.getenv("PRO_AI_MONTHLY_TOKEN_LIMIT", "60000"))
 
-# ─── 倉鼠勇者 4.0 內建網站控制面板設定 ─────────────────────────
+# ─── 倉鼠勇者4.0 內建網站控制面板設定 ─────────────────────────
 WEB_ENABLED = os.getenv("WEB_ENABLED", "true").lower() == "true"
 WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0")
 WEB_PORT = int(os.getenv("PORT", os.getenv("WEB_PORT", "8080")))
@@ -73,10 +73,10 @@ LAVALINK_HOST = os.getenv("LAVALINK_HOST", "lavalinkv4.serenetia.com")
 LAVALINK_PORT = int(os.getenv("LAVALINK_PORT", "443"))
 LAVALINK_PASSWORD = os.getenv("LAVALINK_PASSWORD", "https://seretia.link/discord")
 
-# ─── 品牌配色 (3.0 深石板 × 暖琥珀 / Pro 金箔設計系統) ──────
+# ─── 品牌配色 (4.0 深石板 × 暖琥珀 / Pro 金箔設計系統) ──────
 class Colors:
-    """倉鼠勇者 3.0 統一 Embed 色彩系統"""
-    PRIMARY    = 0xF5A623   # 暖琥珀 — 3.0 品牌主色
+    """倉鼠勇者4.0 統一 Embed 色彩系統"""
+    PRIMARY    = 0xF5A623   # 暖琥珀 — 4.0 品牌主色
     PRO        = 0xE8B931   # Pro 金箔 — 疾速方案
     SURFACE    = 0x191D26   # 深石板 — 卡片基底
     SUCCESS    = 0x2ECC71   # 翠綠 — 成功/健康

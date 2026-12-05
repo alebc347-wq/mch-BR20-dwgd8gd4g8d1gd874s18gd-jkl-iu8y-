@@ -1,5 +1,5 @@
 """
-倉鼠勇者 4.0 — 免費主機自動公網隧道 (Auto Public Tunnel)
+倉鼠勇者4.0 — 免費主機自動公網隧道 (Auto Public Tunnel)
 解決國外免費主機沒有開放公網 Port 導致連不到內建網站的問題：
 1. 優先嘗試 cloudflared Quick Tunnel (*.trycloudflare.com)
 2. 若主機未安裝 cloudflared，自動改用內建 ssh 反向隧道 (localhost.run，免安裝免帳號)
@@ -49,7 +49,7 @@ async def start_public_tunnel(bot, port: int) -> None:
             m = URL_PATTERN.search(line)
             if m and not getattr(bot, "public_web_url", ""):
                 bot.public_web_url = m.group(0)
-                print(f"🌍 倉鼠勇者 4.0 網站已自動對外公開：{bot.public_web_url}")
+                print(f"🌍 倉鼠勇者4.0 網站已自動對外公開：{bot.public_web_url}")
     except asyncio.CancelledError:
         proc = getattr(bot, "_tunnel_proc", None)
         if proc and proc.returncode is None:

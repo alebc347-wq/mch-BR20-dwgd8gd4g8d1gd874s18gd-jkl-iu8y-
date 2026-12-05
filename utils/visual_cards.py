@@ -1,5 +1,5 @@
 """
-倉鼠勇者 3.0 — 程式化圖片渲染引擎 (Visual Card Engine)
+倉鼠勇者4.0 — 程式化圖片渲染引擎 (Visual Card Engine)
 採用深石板 × 暖琥珀 / Pro 金箔編輯風視覺語言：
 - 純記憶體 PNG 輸出 (io.BytesIO)，零磁碟寫入
 - 所有渲染透過 asyncio.to_thread 背景執行，不阻塞 Discord 事件迴圈
@@ -13,7 +13,7 @@ import os
 from typing import Sequence
 from PIL import Image, ImageDraw, ImageFont
 
-# ─── 3.0 品牌調色盤（節制高對比：2 主中性色 + 1 品牌琥珀色 + 語意狀態色）───
+# ─── 4.0 品牌調色盤（節制高對比：2 主中性色 + 1 品牌琥珀色 + 語意狀態色）───
 BG_BASE       = (17, 19, 24)      # #111318 深石板底色
 BG_SURFACE    = (25, 29, 38)      # #191D26 卡片內層區塊
 BG_ELEVATED   = (32, 37, 49)      # #202531 強調數據區塊
@@ -102,7 +102,7 @@ def _draw_pill(
 
 
 def _draw_card_frame(width: int, height: int, accent: tuple[int, int, int]) -> tuple[Image.Image, ImageDraw.ImageDraw]:
-    """建立 3.0 統一基底畫布：深石板底 + 左側結構強調條 + 細邊框"""
+    """建立 4.0 統一基底畫布：深石板底 + 左側結構強調條 + 細邊框"""
     img = Image.new("RGB", (width, height), BG_BASE)
     draw = ImageDraw.Draw(img)
     # 外框細線
@@ -135,7 +135,7 @@ def _paste_rounded_avatar(base: Image.Image, avatar_bytes: bytes | None, box: tu
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 1. 3.0 幫助中樞主視覺卡
+# 1. 4.0 幫助中樞主視覺卡
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 def _render_help_banner_sync(is_pro: bool, guild_count: int, cog_count: int, ws_ms: float) -> io.BytesIO:
@@ -144,17 +144,17 @@ def _render_help_banner_sync(is_pro: bool, guild_count: int, cog_count: int, ws_
     img, draw = _draw_card_frame(W, H, accent)
 
     # 左側品牌與版本標頭
-    _draw_pill(draw, 36, 32, "HAMSTER HERO 3.0", accent, TEXT_DARK, font_size=14)
+    _draw_pill(draw, 36, 32, "HAMSTER HERO 4.0", accent, TEXT_DARK, font_size=14)
     tier_label = "PRO 疾速通道" if is_pro else "FREE 標準方案"
     _draw_pill(draw, 220, 32, tier_label, BG_ELEVATED, accent, font_size=14)
 
-    draw.text((36, 76), "倉鼠勇者 3.0 指令中樞", font=_get_font(36, bold=True), fill=TEXT_PRIMARY)
+    draw.text((36, 76), "倉鼠勇者4.0 指令中樞", font=_get_font(36, bold=True), fill=TEXT_PRIMARY)
     draw.text((36, 126), "去蕪存菁・零洗版干擾・全程式化高速視覺卡片", font=_get_font(17, bold=False), fill=TEXT_SECONDARY)
 
     # 下方非對稱數據列 (左寬主卡 + 右 3 組實時指標)
     draw.rounded_rectangle([36, 174, 420, 304], radius=10, fill=BG_SURFACE, outline=BORDER_SUBTLE, width=1)
     draw.text((56, 190), "目前通道速度", font=_get_font(14, bold=False), fill=TEXT_MUTED)
-    speed_main = "0 秒極速連發" if is_pro else "3.0 秒標準節流"
+    speed_main = "0 秒極速連發" if is_pro else "4.0 秒標準節流"
     draw.text((56, 214), speed_main, font=_get_font(26, bold=True), fill=accent)
     sub_hint = "已解鎖 Pro 全速指令與 24/7 音樂" if is_pro else "使用 /plan 查看升級 Pro 疾速方案"
     draw.text((56, 260), sub_hint, font=_get_font(14, bold=False), fill=TEXT_SECONDARY)
@@ -176,7 +176,7 @@ def _render_help_banner_sync(is_pro: bool, guild_count: int, cog_count: int, ws_
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 2. 3.0 雙方案對比圖卡 (Free vs Pro)
+# 2. 4.0 雙方案對比圖卡 (Free vs Pro)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 def _render_plan_card_sync(guild_name: str, is_pro: bool, expires_at: str = "") -> io.BytesIO:
@@ -184,7 +184,7 @@ def _render_plan_card_sync(guild_name: str, is_pro: bool, expires_at: str = "") 
     accent = ACCENT_PRO if is_pro else ACCENT_AMBER
     img, draw = _draw_card_frame(W, H, accent)
 
-    draw.text((36, 28), "倉鼠勇者 3.0 雙方案架構", font=_get_font(32, bold=True), fill=TEXT_PRIMARY)
+    draw.text((36, 28), "倉鼠勇者4.0 雙方案架構", font=_get_font(32, bold=True), fill=TEXT_PRIMARY)
     status_txt = f"伺服器：{_truncate(guild_name, 26)}  •  目前方案：{'PRO 疾速版' if is_pro else 'FREE 免費版'}"
     draw.text((36, 72), status_txt, font=_get_font(16, bold=False), fill=TEXT_SECONDARY)
 
@@ -197,9 +197,9 @@ def _render_plan_card_sync(guild_name: str, is_pro: bool, expires_at: str = "") 
     draw.line([(60, 176), (440, 176)], fill=BORDER_SUBTLE, width=1)
 
     free_items = [
-        ("指令速率", "3.0 秒標準節流"),
+        ("指令速率", "4.0 秒標準節流"),
         ("核心功能", "管理、娛樂、經濟、天災速報"),
-        ("視覺圖卡", "標準 3.0 程式圖片卡片"),
+        ("視覺圖卡", "標準 4.0 程式圖片卡片"),
         ("音樂系統", "單曲播放與 5 首內歌單"),
         ("日誌防洗版", "自動過濾高頻垃圾事件"),
     ]
@@ -234,7 +234,7 @@ def _render_plan_card_sync(guild_name: str, is_pro: bool, expires_at: str = "") 
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 3. 3.0 極速測速圖卡 (/ping)
+# 3. 4.0 極速測速圖卡 (/ping)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 def _render_ping_card_sync(ws_ms: float, db_ms: float, is_pro: bool) -> io.BytesIO:
@@ -242,8 +242,8 @@ def _render_ping_card_sync(ws_ms: float, db_ms: float, is_pro: bool) -> io.Bytes
     accent = ACCENT_PRO if is_pro else ACCENT_AMBER
     img, draw = _draw_card_frame(W, H, accent)
 
-    _draw_pill(draw, 32, 28, "SPEED TEST 3.0", accent, TEXT_DARK, font_size=13)
-    tier_tag = "PRO 疾速通道 (0s)" if is_pro else "FREE 標準通道 (3.0s)"
+    _draw_pill(draw, 32, 28, "SPEED TEST 4.0", accent, TEXT_DARK, font_size=13)
+    tier_tag = "PRO 疾速通道 (0s)" if is_pro else "FREE 標準通道 (4.0s)"
     _draw_pill(draw, 190, 28, tier_tag, BG_ELEVATED, accent, font_size=13)
 
     # 左側 WS 延遲主數字
@@ -265,13 +265,13 @@ def _render_ping_card_sync(ws_ms: float, db_ms: float, is_pro: bool) -> io.Bytes
 
     grade = "極速響應" if ws_ms < 100 else ("連線順暢" if ws_ms < 180 else "網路延遲偏高")
     draw.text((32, 214), f"狀態判定：{grade}", font=_get_font(15, bold=False), fill=TEXT_SECONDARY)
-    draw.text((535, 214), "倉鼠勇者 3.0 引擎", font=_get_font(15, bold=False), fill=TEXT_MUTED)
+    draw.text((535, 214), "倉鼠勇者4.0 引擎", font=_get_font(15, bold=False), fill=TEXT_MUTED)
 
     return _to_png_bytes(img)
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 4. 3.0 系統健康儀表板圖卡 (/health)
+# 4. 4.0 系統健康儀表板圖卡 (/health)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 def _render_health_card_sync(
@@ -291,7 +291,7 @@ def _render_health_card_sync(
     accent = ACCENT_OK if overall_ok else ACCENT_WARN
     img, draw = _draw_card_frame(W, H, accent)
 
-    draw.text((36, 28), "倉鼠勇者 3.0 系統健康儀表板", font=_get_font(30, bold=True), fill=TEXT_PRIMARY)
+    draw.text((36, 28), "倉鼠勇者4.0 系統健康儀表板", font=_get_font(30, bold=True), fill=TEXT_PRIMARY)
     badge = "ALL SYSTEMS NOMINAL" if overall_ok else "STANDBY / ATTENTION"
     _draw_pill(draw, 640, 32, badge, accent, TEXT_DARK, font_size=13)
 
@@ -331,7 +331,7 @@ def _render_health_card_sync(
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 5. 3.0 成員檔案視覺卡 (/userinfo)
+# 5. 4.0 成員檔案視覺卡 (/userinfo)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 def _render_profile_card_sync(
@@ -356,7 +356,7 @@ def _render_profile_card_sync(
     if is_pro:
         _draw_pill(draw, 190, 120, "PRO 伺服器成員", ACCENT_PRO, TEXT_DARK, font_size=13)
     else:
-        _draw_pill(draw, 190, 120, "倉鼠勇者 3.0", BG_ELEVATED, ACCENT_AMBER, font_size=13)
+        _draw_pill(draw, 190, 120, "倉鼠勇者4.0", BG_ELEVATED, ACCENT_AMBER, font_size=13)
 
     # 下方資訊格
     draw.rounded_rectangle([36, 200, 430, 286], radius=10, fill=BG_SURFACE, outline=BORDER_SUBTLE, width=1)
@@ -379,7 +379,7 @@ def _render_profile_card_sync(
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 6. 3.0 伺服器總覽視覺卡 (/serverinfo)
+# 6. 4.0 伺服器總覽視覺卡 (/serverinfo)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 def _render_server_card_sync(
@@ -424,7 +424,7 @@ def _render_server_card_sync(
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# 7. 3.0 版本發佈視覺卡 (/version)
+# 7. 4.0 版本發佈視覺卡 (/version)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 def _render_version_card_sync(version: str, is_pro: bool) -> io.BytesIO:
@@ -433,13 +433,13 @@ def _render_version_card_sync(version: str, is_pro: bool) -> io.BytesIO:
     img, draw = _draw_card_frame(W, H, accent)
 
     _draw_pill(draw, 36, 32, f"RELEASE v{version}", accent, TEXT_DARK, font_size=14)
-    draw.text((36, 76), "倉鼠勇者 3.0 極速視覺版", font=_get_font(36, bold=True), fill=TEXT_PRIMARY)
+    draw.text((36, 76), "倉鼠勇者4.0 極速視覺版", font=_get_font(36, bold=True), fill=TEXT_PRIMARY)
     draw.text((36, 126), "全面移除洗版與假延遲・雙方案高速分流・程式化圖片卡片", font=_get_font(16, bold=False), fill=TEXT_SECONDARY)
 
     highlights = [
         ("01 極速引擎", "Pro 記憶體直通快取，0 秒極速連發"),
         ("02 零洗版淨化", "移除打字/新訊/狀態洗版與聊天誤觸"),
-        ("03 3.0 視覺卡", "高對比深石板圖卡，記憶體即時渲染"),
+        ("03 4.0 視覺卡", "高對比深石板圖卡，記憶體即時渲染"),
     ]
     hx = 36
     hw = 266

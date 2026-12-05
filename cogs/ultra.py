@@ -381,7 +381,7 @@ class Ultra(commands.Cog):
             ),
             color=0xFFD700
         )
-        embed.set_footer(text="勇者 2.0 • Ultra 旗艦版防禦機制")
+        embed.set_footer(text="勇者 4.0 • Ultra 旗艦版防禦機制")
         
         ultra_cog = interaction.client.cogs.get("Ultra")
         channel_id = await db.get_global_setting("owner_youtube_channel_id", "@CalebYT-t1g")

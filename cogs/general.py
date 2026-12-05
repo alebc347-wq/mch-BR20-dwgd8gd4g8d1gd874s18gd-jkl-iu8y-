@@ -141,7 +141,7 @@ class HelpSelectMenu(discord.ui.Select):
                     "`/invite` — 邀請連結\n"
                     "`/uptime` — 運行時間\n"
                     "`/health` — 🩺 系統健康儀表板圖卡\n"
-                    "`/plan` `/pro` — ⚡ 3.0 雙方案對比圖卡\n"
+                    "`/plan` `/pro` — ⚡ 4.0 雙方案對比圖卡\n"
                     "`.rest [時間/起訖/off]` `/rest` — 🌙 低耗電休息模式"
                 ),
                 color=Colors.PRIMARY,
@@ -337,19 +337,19 @@ class HelpSelectMenu(discord.ui.Select):
 
 
 class HelpView(discord.ui.View):
-    """倉鼠勇者 3.0 幫助中樞互動介面（分類選單 + 極速快捷按鈕）"""
+    """倉鼠勇者4.0 幫助中樞互動介面（分類選單 + 極速快捷按鈕）"""
     def __init__(self, bot: commands.Bot):
         super().__init__(timeout=180)
         self.bot = bot
         self.add_item(HelpSelectMenu())
 
-    @discord.ui.button(label="⚡ 3.0 雙方案", style=discord.ButtonStyle.primary, row=1)
+    @discord.ui.button(label="⚡ 4.0 雙方案", style=discord.ButtonStyle.primary, row=1)
     async def btn_plan(self, interaction: discord.Interaction, button: discord.ui.Button):
         pro_cog = self.bot.get_cog("Pro")
         if pro_cog and hasattr(pro_cog, "_send_plan_panel"):
             await pro_cog._send_plan_panel(interaction)
         else:
-            await interaction.response.send_message("請輸入 `/plan` 查看 3.0 Free / Pro 雙方案。", ephemeral=True)
+            await interaction.response.send_message("請輸入 `/plan` 查看 4.0 Free / Pro 雙方案。", ephemeral=True)
 
     @discord.ui.button(label="🏓 極速測速", style=discord.ButtonStyle.secondary, row=1)
     async def btn_ping(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -369,7 +369,7 @@ class HelpView(discord.ui.View):
 
 
 class General(commands.Cog):
-    """一般指令 (倉鼠勇者 3.0 極速視覺版)"""
+    """一般指令 (倉鼠勇者4.0 極速視覺版)"""
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -446,7 +446,7 @@ class General(commands.Cog):
         embed.set_image(url="attachment://health_3_0.png")
         await interaction.followup.send(embed=embed, file=file, ephemeral=True)
 
-    @app_commands.command(name="help", description="顯示倉鼠勇者 3.0 互動式指令中樞")
+    @app_commands.command(name="help", description="顯示倉鼠勇者4.0 互動式指令中樞")
     async def help_command(self, interaction: discord.Interaction):
         await interaction.response.defer()
         is_pro = await speed_tier.is_guild_pro_fast(self.bot.db, interaction.guild_id)
@@ -463,7 +463,7 @@ class General(commands.Cog):
         view = HelpView(self.bot)
         await interaction.followup.send(embed=embed, file=file, view=view)
 
-    @app_commands.command(name="ping", description="查看倉鼠勇者 3.0 極速測速圖卡")
+    @app_commands.command(name="ping", description="查看倉鼠勇者4.0 極速測速圖卡")
     async def ping(self, interaction: discord.Interaction):
         await self._send_ping_card(interaction)
 
@@ -494,7 +494,7 @@ class General(commands.Cog):
         
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="serverinfo", description="顯示伺服器 3.0 視覺總覽卡片")
+    @app_commands.command(name="serverinfo", description="顯示伺服器 4.0 視覺總覽卡片")
     async def serverinfo(self, interaction: discord.Interaction):
         if not interaction.guild:
             return await interaction.response.send_message("❌ 此指令僅限在伺服器中使用。", ephemeral=True)
@@ -528,7 +528,7 @@ class General(commands.Cog):
         embed.set_footer(text=f"建立於 {guild.created_at.strftime('%Y-%m-%d')} • 倉鼠勇者 {BOT_VERSION}")
         await interaction.followup.send(embed=embed, file=file)
 
-    @app_commands.command(name="userinfo", description="顯示成員 3.0 視覺檔案卡片")
+    @app_commands.command(name="userinfo", description="顯示成員 4.0 視覺檔案卡片")
     @app_commands.describe(user="要查詢的用戶（不填則查詢自己）")
     async def userinfo(self, interaction: discord.Interaction, user: discord.Member = None):
         await interaction.response.defer()
@@ -662,9 +662,9 @@ class General(commands.Cog):
         await interaction.response.send_message(embed=embed)
 
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # VERSION — 倉鼠勇者 3.0 即時程式圖片版本卡（零等待）
+    # VERSION — 倉鼠勇者4.0 即時程式圖片版本卡（零等待）
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    @app_commands.command(name="version", description="即時查看倉鼠勇者 3.0 版本資訊視覺卡")
+    @app_commands.command(name="version", description="即時查看倉鼠勇者4.0 版本資訊視覺卡")
     async def version(self, interaction: discord.Interaction):
         await interaction.response.defer()
         is_pro = await speed_tier.is_guild_pro_fast(self.bot.db, interaction.guild_id)
@@ -697,9 +697,9 @@ class General(commands.Cog):
         await interaction.response.send_message(embed=embed, view=JoinInfoView(), ephemeral=True)
 
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    # HEALTH — 3.0 系統健康儀表板視覺卡
+    # HEALTH — 4.0 系統健康儀表板視覺卡
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-    @app_commands.command(name="health", description="🩺 檢查倉鼠勇者 3.0 系統健康儀表板視覺卡")
+    @app_commands.command(name="health", description="🩺 檢查倉鼠勇者4.0 系統健康儀表板視覺卡")
     async def health(self, interaction: discord.Interaction):
         await self._send_health_card(interaction)
 

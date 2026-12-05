@@ -1,15 +1,15 @@
 """
-倉鼠勇者 3.0 — 雙方案極速分流引擎 (Free vs Pro Turbo Tier)
+倉鼠勇者4.0 — 雙方案極速分流引擎 (Free vs Pro Turbo Tier)
 提供：
 1. 記憶體級 TTL 快取 (60s) 加速 Pro 權限查詢，消除每次指令的 SQLite I/O 延遲
-2. 免費版標準節流 (3.0s) 與 Pro 疾速版無冷卻通道 (0.0s)
+2. 免費版標準節流 (4.0s) 與 Pro 疾速版無冷卻通道 (0.0s)
 """
 
 import time
 from typing import Tuple
 
 # ─── 方案常數 ───────────────────────────────────────────────
-FREE_COOLDOWN_SECONDS = 3.0
+FREE_COOLDOWN_SECONDS = 4.0
 PRO_COOLDOWN_SECONDS = 0.0
 PRO_CACHE_TTL_SECONDS = 60.0
 
@@ -19,7 +19,7 @@ BYPASS_USER_ID = 1437408048934027274
 TIER_SPECS = {
     "free": {
         "name": "FREE 標準版",
-        "cooldown_label": "3.0 秒 / 指令",
+        "cooldown_label": "4.0 秒 / 指令",
         "music_label": "單曲與 5 首內歌單",
         "card_label": "標準圖片卡片",
         "queue_label": "標準佇列",
@@ -35,7 +35,7 @@ TIER_SPECS = {
 
 
 class SpeedTierManager:
-    """3.0 雙方案快取與速率分流管理器"""
+    """4.0 雙方案快取與速率分流管理器"""
 
     def __init__(self):
         # guild_id -> (is_pro: bool, expires_at_monotonic: float)

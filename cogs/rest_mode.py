@@ -152,7 +152,7 @@ def parse_duration_or_time(args_str: str) -> tuple[datetime, datetime] | None:
 
 
 class RestMode(commands.Cog):
-    """倉鼠勇者 2.0 - 低耗電休息模式管理模組"""
+    """倉鼠勇者4.0 - 低耗電休息模式管理模組"""
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -395,7 +395,7 @@ class RestMode(commands.Cog):
                 inline=False
             )
 
-        embed.set_footer(text="勇者 2.0 高可用系統 ｜ 低耗電節能與容災協同")
+        embed.set_footer(text="勇者 4.0 高可用系統 ｜ 低耗電節能與容災協同")
         if hasattr(BadgeImages, "INFO"):
             embed.set_thumbnail(url=BadgeImages.INFO)
         return embed
@@ -427,7 +427,7 @@ class RestMode(commands.Cog):
                 color=discord.Color.green(),
                 timestamp=discord.utils.utcnow()
             )
-            embed.set_footer(text="勇者 2.0 系統已恢復滿載運作")
+            embed.set_footer(text="勇者 4.0 系統已恢復滿載運作")
             return await ctx.send(embed=embed)
 
         # 4. 解析時間參數

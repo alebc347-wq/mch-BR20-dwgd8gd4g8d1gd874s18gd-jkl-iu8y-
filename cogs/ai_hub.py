@@ -1,5 +1,5 @@
 """
-倉鼠勇者 4.0 — 全域 AI 中控、AI 管理助手、AI 遊戲中心與 AI 工具箱
+倉鼠勇者4.0 — 全域 AI 中控、AI 管理助手、AI 遊戲中心與 AI 工具箱
 每個功能皆附帶互動選單、按鈕與彈窗 UI，並全面受 Pro 官方每月額度守門員控管。
 """
 
@@ -102,7 +102,7 @@ def build_ai_error_embed(err: Exception) -> discord.Embed:
 
 # ─── Modals ────────────────────────────────────────────────────
 
-class AIAskModal(discord.ui.Modal, title="💬 向倉鼠勇者 4.0 AI 提問"):
+class AIAskModal(discord.ui.Modal, title="💬 向倉鼠勇者4.0 AI 提問"):
     question = discord.ui.TextInput(
         label="想問什麼？",
         placeholder="輸入問題、想法，或任何需要 AI 幫忙的事...",
@@ -420,7 +420,7 @@ class ProviderSelect(discord.ui.Select):
 
 
 class AIControlCenterView(discord.ui.View):
-    """倉鼠勇者 4.0 AI 總控台互動 UI"""
+    """倉鼠勇者4.0 AI 總控台互動 UI"""
 
     def __init__(self, status: QuotaStatus):
         super().__init__(timeout=300)
@@ -445,7 +445,7 @@ class AIControlCenterView(discord.ui.View):
     @discord.ui.button(label="🛡️ AI 管理助手", style=discord.ButtonStyle.success, row=2)
     async def btn_mod(self, interaction: discord.Interaction, button: discord.ui.Button):
         embed = discord.Embed(
-            title="🛡️ 倉鼠勇者 4.0 — AI 管理助手",
+            title="🛡️ 倉鼠勇者4.0 — AI 管理助手",
             description="從下方選單選擇要執行的智慧管理或基礎管理功能。",
             color=Colors.AUTOMOD,
         )
@@ -454,7 +454,7 @@ class AIControlCenterView(discord.ui.View):
     @discord.ui.button(label="🎮 AI 遊戲中心", style=discord.ButtonStyle.success, row=2)
     async def btn_game(self, interaction: discord.Interaction, button: discord.ui.Button):
         embed = discord.Embed(
-            title="🎮 倉鼠勇者 4.0 — AI 遊戲中心",
+            title="🎮 倉鼠勇者4.0 — AI 遊戲中心",
             description="挑選一款由 AI 即時驅動的互動遊戲，直接點按鈕開玩！",
             color=Colors.GAME,
         )
@@ -463,7 +463,7 @@ class AIControlCenterView(discord.ui.View):
     @discord.ui.button(label="🧰 AI 工具箱", style=discord.ButtonStyle.success, row=2)
     async def btn_tools(self, interaction: discord.Interaction, button: discord.ui.Button):
         embed = discord.Embed(
-            title="🧰 倉鼠勇者 4.0 — AI 功能工具箱",
+            title="🧰 倉鼠勇者4.0 — AI 功能工具箱",
             description="頻道摘要、自然翻譯去 AI 味、程式碼除錯、公告文案一鍵搞定。",
             color=Colors.PRIMARY,
         )
@@ -663,12 +663,12 @@ class AIToolsHubView(discord.ui.View):
 # ─── Cog 主體 ───────────────────────────────────────────────────
 
 class AIHub(commands.Cog):
-    """倉鼠勇者 4.0 全域 AI 系統"""
+    """倉鼠勇者4.0 全域 AI 系統"""
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @app_commands.command(name="ai", description="開啟倉鼠勇者 4.0 AI 總控台（引擎切換、Pro 額度、BYOK、管理、遊戲、工具）")
+    @app_commands.command(name="ai", description="開啟倉鼠勇者4.0 AI 總控台（引擎切換、Pro 額度、BYOK、管理、遊戲、工具）")
     async def ai_panel(self, interaction: discord.Interaction):
         if not interaction.guild:
             return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
@@ -680,7 +680,7 @@ class AIHub(commands.Cog):
             ephemeral=True,
         )
 
-    @app_commands.command(name="ai_ask", description="向倉鼠勇者 4.0 (clb 2) 提問，或直接用自然語言請 AI 管理伺服器")
+    @app_commands.command(name="ai_ask", description="向倉鼠勇者4.0 (clb 2) 提問，或直接用自然語言請 AI 管理伺服器")
     @app_commands.describe(prompt="你想問的問題，或管理指令（例如：幫我建立文字頻道 聊天區）")
     async def ai_ask(self, interaction: discord.Interaction, prompt: str):
         if not interaction.guild:
@@ -694,7 +694,7 @@ class AIHub(commands.Cog):
                 await interaction.followup.send(embed=action_embed)
                 return
             embed = discord.Embed(
-                title="🐹 倉鼠勇者 4.0 (clb 2)",
+                title="🐹 倉鼠勇者4.0 (clb 2)",
                 description=text[:4000],
                 color=Colors.PRO,
             )
@@ -703,11 +703,11 @@ class AIHub(commands.Cog):
         except Exception as err:
             await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
 
-    @app_commands.command(name="web", description="取得倉鼠勇者 4.0 網頁控制中心的公開連線網址")
+    @app_commands.command(name="web", description="取得倉鼠勇者4.0 網頁控制中心的公開連線網址")
     async def web_url(self, interaction: discord.Interaction):
         url = getattr(self.bot, "public_web_url", "") or WEB_BASE_URL
         embed = discord.Embed(
-            title="🌐 倉鼠勇者 4.0 網頁控制中心",
+            title="🌐 倉鼠勇者4.0 網頁控制中心",
             description=(
                 f"目前公開網址：{url}\n\n"
                 "點下方按鈕即可用 Discord 帳號登入，線上調用 AI、發送公告、管理額度或啟用 Pro 方案。\n"
@@ -726,7 +726,7 @@ class AIHub(commands.Cog):
         if not interaction.guild:
             return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
         embed = discord.Embed(
-            title="🛡️ 倉鼠勇者 4.0 — AI 管理助手",
+            title="🛡️ 倉鼠勇者4.0 — AI 管理助手",
             description="透過下方下拉選單執行 AI 頻道風氣審查、AI 處分文案撰寫或快速清理訊息。",
             color=Colors.AUTOMOD,
         )
@@ -737,7 +737,7 @@ class AIHub(commands.Cog):
         if not interaction.guild:
             return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
         embed = discord.Embed(
-            title="🎮 倉鼠勇者 4.0 — AI 遊戲中心",
+            title="🎮 倉鼠勇者4.0 — AI 遊戲中心",
             description="從下方選單挑一款遊戲，AI 會即時出題或生成冒險劇情！",
             color=Colors.GAME,
         )
@@ -748,7 +748,7 @@ class AIHub(commands.Cog):
         if not interaction.guild:
             return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
         embed = discord.Embed(
-            title="🧰 倉鼠勇者 4.0 — AI 功能工具箱",
+            title="🧰 倉鼠勇者4.0 — AI 功能工具箱",
             description="選擇需要的 AI 工具，快速整理頻道重點、翻譯潤飾或產出活動公告。",
             color=Colors.PRIMARY,
         )

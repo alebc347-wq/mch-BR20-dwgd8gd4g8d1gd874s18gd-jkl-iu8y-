@@ -280,7 +280,7 @@ class Logging(commands.GroupCog, name="log", description="日誌系統設定"):
             print(f"⚠️ 發送日誌時發生未知錯誤: {e}")
 
     async def _should_log(self, guild_id: int, event: str) -> bool:
-        """檢查是否應該記錄此事件（3.0 已全面移除打字/新訊/狀態洗版事件）"""
+        """檢查是否應該記錄此事件（4.0 已全面移除打字/新訊/狀態洗版事件）"""
         if event in {"typing", "new_message", "status_change"}:
             return False
 
@@ -535,7 +535,7 @@ class Logging(commands.GroupCog, name="log", description="日誌系統設定"):
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
-        """僅保留日誌頻道內『設定』快捷觸發（3.0 已移除每則新訊息與正在輸入洗版日誌）"""
+        """僅保留日誌頻道內『設定』快捷觸發（4.0 已移除每則新訊息與正在輸入洗版日誌）"""
         if not message.guild or message.author.bot:
             return
         

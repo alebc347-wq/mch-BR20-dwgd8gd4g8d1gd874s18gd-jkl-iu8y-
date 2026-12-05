@@ -169,7 +169,7 @@ class AntiScamView(discord.ui.View):
         else:
             embed.add_field(name="✨ 檢驗總結", value="太棒了！伺服器安全基礎防護完善，無明顯重大漏洞。", inline=False)
 
-        embed.set_footer(text="勇者 2.0 守護伺服器安全")
+        embed.set_footer(text="勇者 4.0 守護伺服器安全")
         await interaction.response.edit_message(embed=embed, view=self)
 
     @discord.ui.button(label="常見詐騙防範指南", emoji="🚨", style=discord.ButtonStyle.secondary, row=0)
@@ -199,7 +199,7 @@ class AntiScamView(discord.ui.View):
             value="• **手法**：自稱 Discord Staff 說你被舉報，要求轉移財物或提供 Token/帳號截圖。\n• **防範**：官方人員永遠有「系統訊息 (System)」標籤，絕不會私訊向你要密碼或驗證碼。",
             inline=False
         )
-        embed.set_footer(text="勇者 2.0 守護伺服器安全")
+        embed.set_footer(text="勇者 4.0 守護伺服器安全")
         await interaction.response.edit_message(embed=embed, view=self)
 
     @discord.ui.button(label="防炸群應急 SOP", emoji="🛑", style=discord.ButtonStyle.danger, row=0)
@@ -225,17 +225,17 @@ class AntiScamView(discord.ui.View):
             inline=False
         )
         embed.add_field(
-            name="Step 4. 啟用勇者 2.0 自動審核",
+            name="Step 4. 啟用勇者 4.0 自動審核",
             value="使用 `/automod` 相關指令啟用刷屏防禦、重複訊息封鎖與連結過濾，建立全天候防線。",
             inline=False
         )
-        embed.set_footer(text="勇者 2.0 守護伺服器安全")
+        embed.set_footer(text="勇者 4.0 守護伺服器安全")
         await interaction.response.edit_message(embed=embed, view=self)
 
     @discord.ui.button(label="AutoMod 防護建議", emoji="⚙️", style=discord.ButtonStyle.success, row=1)
     async def automod_advice_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         embed = discord.Embed(
-            title="⚙️ 勇者 2.0 自動審核 (AutoMod) 防禦建議",
+            title="⚙️ 勇者 4.0 自動審核 (AutoMod) 防禦建議",
             description="建議伺服器管理員開啟以下防護模組以達最佳防禦效果：",
             color=Colors.PRIMARY
         )
@@ -243,7 +243,7 @@ class AntiScamView(discord.ui.View):
         embed.add_field(name="🔗 釣魚連結過濾", value="限制非管理員發送未經許可的外部連結。", inline=False)
         embed.add_field(name="📢 大量 Mention 限制", value="防止惡意使用者單一訊息 tag 數十人進行騷擾。", inline=False)
         embed.add_field(name="📝 髒話與違禁詞庫", value="自訂過濾敏感詞彙，維持乾淨健康的社群環境。", inline=False)
-        embed.set_footer(text="勇者 2.0 守護伺服器安全")
+        embed.set_footer(text="勇者 4.0 守護伺服器安全")
         await interaction.response.edit_message(embed=embed, view=self)
 
 
@@ -1733,7 +1733,7 @@ class Tools(commands.GroupCog, name="tool", description="實用生活工具箱")
                 ),
                 color=Colors.SUCCESS
             )
-            embed.set_footer(text="勇者 2.0 守護伺服器安全")
+            embed.set_footer(text="勇者 4.0 守護伺服器安全")
             try:
                 await message.channel.send("已為您開啟", embed=embed)
             except Exception:
@@ -2369,7 +2369,7 @@ class Tools(commands.GroupCog, name="tool", description="實用生活工具箱")
         embed.add_field(name="🛡️ 伺服器安全健檢", value="即時掃描驗證層級、2FA 與身分組漏洞", inline=True)
         embed.add_field(name="🚨 常見詐騙防範", value="假 Nitro、QR 碼釣魚與社工詐騙手法剖析", inline=True)
         embed.add_field(name="🛑 防炸群應急 SOP", value="遭遇惡意攻擊時的 4 大緊急防禦步驟", inline=True)
-        embed.set_footer(text="點擊按鈕即可切換各項安全防護面板 • 勇者 2.0")
+        embed.set_footer(text="點擊按鈕即可切換各項安全防護面板 • 勇者 4.0")
 
         view = AntiScamView(interaction.guild, interaction.user.id)
         await interaction.response.send_message(embed=embed, view=view)

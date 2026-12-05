@@ -99,7 +99,7 @@ class DiscordControl(commands.Cog):
             for message in pins:
                 if message.author.id == self.bot.user.id and message.embeds:
                     embed = message.embeds[0]
-                    if embed.title == "🤖 倉鼠勇者 2.0 總控中心":
+                    if embed.title == "🤖 倉鼠勇者4.0 總控中心":
                         return message
         except Exception:
             pass
@@ -109,7 +109,7 @@ class DiscordControl(commands.Cog):
             async for message in channel.history(limit=100):
                 if message.author.id == self.bot.user.id and message.embeds:
                     embed = message.embeds[0]
-                    if embed.title == "🤖 倉鼠勇者 2.0 總控中心":
+                    if embed.title == "🤖 倉鼠勇者4.0 總控中心":
                         return message
         except Exception:
             pass
@@ -210,7 +210,7 @@ class DiscordControl(commands.Cog):
         mode_text = f"🔒 手動鎖定於 `{locked_server}`" if locked_server else "🔄 自動容災調度中"
         
         embed = discord.Embed(
-            title="🤖 倉鼠勇者 2.0 總控中心",
+            title="🤖 倉鼠勇者4.0 總控中心",
             description=(
                 f"**目前主備模式**：{mode_text}\n"
                 f"**當前運作中主機 (Active)**：🏆 `{active_server}`\n"

@@ -103,7 +103,7 @@ class Pro(commands.Cog):
         if is_pro:
             return True
 
-        # 未啟用 Pro，顯示 3.0 雙方案圖片對比卡片
+        # 未啟用 Pro，顯示 4.0 雙方案圖片對比卡片
         img_buf = await render_plan_card(interaction.guild.name, False)
         file = discord.File(img_buf, filename="plan_compare.png")
         embed = discord.Embed(
@@ -115,7 +115,7 @@ class Pro(commands.Cog):
             color=Colors.PRO,
         )
         embed.set_image(url="attachment://plan_compare.png")
-        embed.set_footer(text="倉鼠勇者 3.0 • 雙方案疾速引擎")
+        embed.set_footer(text="倉鼠勇者4.0 • 雙方案疾速引擎")
         
         pro_cog = interaction.client.cogs.get("Pro")
         view = ProPromotionView(pro_cog)
@@ -127,7 +127,7 @@ class Pro(commands.Cog):
         return False
 
     async def _send_plan_panel(self, interaction: discord.Interaction):
-        """發送 3.0 雙方案對比圖卡與操作按鈕"""
+        """發送 4.0 雙方案對比圖卡與操作按鈕"""
         if not interaction.guild:
             return await interaction.response.send_message("❌ 此指令僅限在伺服器中使用。", ephemeral=True)
 
@@ -148,22 +148,22 @@ class Pro(commands.Cog):
         file = discord.File(img_buf, filename="hamster_plan_3_0.png")
 
         embed = discord.Embed(
-            title="⚡ 倉鼠勇者 4.0 — PRO 疾速與 AI 官方額度已啟用" if is_pro else "⚡ 倉鼠勇者 4.0 — 雙方案對比",
+            title="⚡ 倉鼠勇者4.0 — PRO 疾速與 AI 官方額度已啟用" if is_pro else "⚡ 倉鼠勇者4.0 — 雙方案對比",
             description=(
-                f"目前方案：**{'PRO 疾速版（0 秒連發 + 官方 AI 每月額度）' if is_pro else 'FREE 免費版（3.0 秒節流 + AI 需自填 Key）'}**"
+                f"目前方案：**{'PRO 疾速版（0 秒連發 + 官方 AI 每月額度）' if is_pro else 'FREE 免費版（4.0 秒節流 + AI 需自填 Key）'}**"
                 + (f" • 到期：`{exp_text}`" if is_pro else "\n點擊下方按鈕輸入金鑰即可立即切換至疾速通道與官方 AI 額度。")
             ),
             color=Colors.PRO if is_pro else Colors.PRIMARY,
         )
         embed.set_image(url="attachment://hamster_plan_3_0.png")
-        embed.set_footer(text="倉鼠勇者 4.0 • Free / Pro 雙方案 + AI 官方每月額度系統")
+        embed.set_footer(text="倉鼠勇者4.0 • Free / Pro 雙方案 + AI 官方每月額度系統")
         await interaction.followup.send(embed=embed, file=file, view=view, ephemeral=True)
 
-    @app_commands.command(name="pro", description="查看或啟用本伺服器的 3.0 Pro 疾速方案")
+    @app_commands.command(name="pro", description="查看或啟用本伺服器的 4.0 Pro 疾速方案")
     async def pro_status(self, interaction: discord.Interaction):
         await self._send_plan_panel(interaction)
 
-    @app_commands.command(name="plan", description="查看倉鼠勇者 3.0 免費版與 Pro 疾速版對比圖卡")
+    @app_commands.command(name="plan", description="查看倉鼠勇者4.0 免費版與 Pro 疾速版對比圖卡")
     async def plan_status(self, interaction: discord.Interaction):
         await self._send_plan_panel(interaction)
 

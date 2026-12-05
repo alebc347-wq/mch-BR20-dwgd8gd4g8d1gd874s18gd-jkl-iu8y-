@@ -1,5 +1,5 @@
 """
-倉鼠勇者 3.0 — 終極磁碟與記憶體清暫存引擎 (Developer Deep Cleaner)
+倉鼠勇者4.0 — 終極磁碟與記憶體清暫存引擎 (Developer Deep Cleaner)
 提供：
 1. 分類式深度清理（__pycache__、data 媒體暫存、pip/yt-dlp 快取、系統暫存、SQLite WAL）
 2. 記憶體級回收（gc.collect + 過期快取釋放）

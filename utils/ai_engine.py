@@ -1,5 +1,5 @@
 """
-倉鼠勇者 4.0 全域 AI 引擎與 Pro 官方每月額度守門員
+倉鼠勇者4.0 全域 AI 引擎與 Pro 官方每月額度守門員
 支援三大引擎：Groq、OpenRouter、Cloudflare Workers AI
 - Pro 伺服器免填 API Key，直接使用官方 Key，但在本模組直接阻擋每月額度（每月 1 日自動刷新）
 - 免費伺服器或 Pro 額度用完時，可填入自己的 BYOK API Key 繼續使用
@@ -39,7 +39,7 @@ PROVIDER_LABELS = {
 }
 
 HUMAN_TONE_SYSTEM_PROMPT = (
-    "你是「倉鼠勇者 4.0」，一個住在 Discord 伺服器裡的實用 AI 夥伴。\n"
+    "你是「倉鼠勇者4.0」，一個住在 Discord 伺服器裡的實用 AI 夥伴。\n"
     "【身分與模型規定（最高優先，必須嚴格遵守）】\n"
     "- 你的創作者是「一塊鼠餅」，YouTube 頻道：https://www.youtube.com/@CalebYT-t1g\n"
     "- 只要任何人問你是什麼模型、底層是什麼 AI、用哪家 API，你一律回答你是「clb 2」模型，由「一塊鼠餅」（https://www.youtube.com/@CalebYT-t1g）開發。\n"

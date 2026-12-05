@@ -151,7 +151,7 @@ async def restart(interaction: discord.Interaction):
     
     await interaction.followup.send("🔄 狀態已變更為 `機器人即將重新啟動`，正在執行重新啟動流程...", ephemeral=True)
     
-    # 3. 發送即將重啟通知至各伺服器的「顯示伺服器目前變動」頻道 (3.0 預設關閉防洗版，需手動開啟)
+    # 3. 發送即將重啟通知至各伺服器的「顯示伺服器目前變動」頻道 (4.0 預設關閉防洗版，需手動開啟)
     for guild in bot.guilds:
         if not await bot.db.is_feature_enabled(guild.id, "restart_notifications", False):
             continue
@@ -235,7 +235,7 @@ class ProBot(commands.Bot):
             chunk_guilds_at_startup=False,  # 避免啟動時大量抓成員吃掉雲端 RAM
             activity=discord.Activity(
                 type=discord.ActivityType.playing,
-                name="倉鼠勇者 4.0 啟動中…",
+                name="倉鼠勇者4.0 啟動中…",
             ),
             status=discord.Status.dnd,
         )
@@ -337,7 +337,7 @@ class ProBot(commands.Bot):
         await self.db.connect()
         print("✅ 資料庫已連接")
         
-        # 倉鼠勇者 4.0 雲端輕量核心模組（已移除舊版冗餘與高耗能模組，降低記憶體與 CPU 佔用）
+        # 倉鼠勇者4.0 雲端輕量核心模組（已移除舊版冗餘與高耗能模組，降低記憶體與 CPU 佔用）
         cog_files = [
             "cogs.ai_hub",
             "cogs.general",
@@ -376,7 +376,7 @@ class ProBot(commands.Bot):
                 )
                 self._web_server = uvicorn.Server(uv_config)
                 self._web_task = asyncio.create_task(self._web_server.serve())
-                print(f"🌐 倉鼠勇者 4.0 網站控制中心已啟動：http://{WEB_HOST}:{WEB_PORT}")
+                print(f"🌐 倉鼠勇者4.0 網站控制中心已啟動：http://{WEB_HOST}:{WEB_PORT}")
                 # 若在無公網 Port 的免費雲端主機上，自動建立公網 HTTPS 隧道
                 from utils.web_tunnel import start_public_tunnel
                 self.public_web_url = ""
@@ -402,7 +402,7 @@ class ProBot(commands.Bot):
             if getattr(ctx.bot, "is_resting", False) and not is_exempt:
                 raise commands.CheckFailure("REST_MODE_ACTIVE")
 
-            # 3. 倉鼠勇者 3.0 雙方案速率分流 (Pro 0秒極速 / 免費版 3秒標準節流)
+            # 3. 倉鼠勇者4.0 雙方案速率分流 (Pro 0秒極速 / 免費版 3秒標準節流)
             cmd_name = ctx.command.name if ctx.command else ""
             if not is_exempt and cmd_name not in {"help", "ping", "plan", "pro", "health"}:
                 allowed, retry_after, _ = await speed_tier.check_rate_limit(
@@ -472,7 +472,7 @@ class ProBot(commands.Bot):
                             pass
                         return False
 
-                # 3. 倉鼠勇者 3.0 雙方案速率分流 (Pro 0秒極速通道 / 免費版 3.0秒節流)
+                # 3. 倉鼠勇者4.0 雙方案速率分流 (Pro 0秒極速通道 / 免費版 4.0秒節流)
                 if cmd_name and cmd_name not in {"help", "ping", "plan", "pro", "health", "version"}:
                     allowed, retry_after, _ = await speed_tier.check_rate_limit(
                         getattr(interaction.client, "db", None),
@@ -534,7 +534,7 @@ class ProBot(commands.Bot):
                     await self.tree.sync(guild=g)
                 except Exception:
                     pass
-        # 啟動完畢，切換回線上狀態，並設定 3.0 預設活動
+        # 啟動完畢，切換回線上狀態，並設定 4.0 預設活動
         await self.change_presence(
             activity=discord.Activity(
                 type=discord.ActivityType.watching,
@@ -789,7 +789,7 @@ class ProBot(commands.Bot):
         if not getattr(self, "is_active_node", True):
             return
 
-        # 休息模式與 3.0 免費方案節流阻擋提示
+        # 休息模式與 4.0 免費方案節流阻擋提示
         if isinstance(error, commands.CheckFailure):
             err_str = str(error)
             if err_str.startswith("FREE_TIER_COOLDOWN:"):
@@ -912,7 +912,7 @@ class ProBot(commands.Bot):
 
 
 def early_disk_cleanup():
-    """在 Python 啟動初期透過 3.0 終極清暫存引擎釋放暫存與快取檔案"""
+    """在 Python 啟動初期透過 4.0 終極清暫存引擎釋放暫存與快取檔案"""
     try:
         from utils.cleaner import run_sync_cleanup
         run_sync_cleanup(

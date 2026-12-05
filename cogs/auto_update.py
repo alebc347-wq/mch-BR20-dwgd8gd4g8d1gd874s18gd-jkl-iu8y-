@@ -1,5 +1,5 @@
 """
-倉鼠勇者 3.0 — 開發者中控、極速上傳熱部署與終極清暫存系統
+倉鼠勇者4.0 — 開發者中控、極速上傳熱部署與終極清暫存系統
 提供：
 - /dev panel   : 互動式開發者控制台（清暫存、磁碟分析、熱重載、打包、GitHub 同步）
 - /dev clean   : 終極磁碟 + SQLite + RAM 深度清暫存
@@ -44,7 +44,7 @@ def _safe_extract_path(base_dir: str, rel_path: str) -> str | None:
 
 
 class DevControlPanelView(discord.ui.View):
-    """倉鼠勇者 3.0 開發者中控互動面板"""
+    """倉鼠勇者4.0 開發者中控互動面板"""
 
     def __init__(self, cog: "AutoUpdate"):
         super().__init__(timeout=300)
@@ -61,7 +61,7 @@ class DevControlPanelView(discord.ui.View):
         await interaction.response.defer(ephemeral=True)
         report = await self.cog.run_cleanup_report(remove_update_pack=False)
         embed = discord.Embed(
-            title="🧹 3.0 終極清暫存報告",
+            title="🧹 4.0 終極清暫存報告",
             description=report.to_summary(),
             color=Colors.SUCCESS,
         )
@@ -81,7 +81,7 @@ class DevControlPanelView(discord.ui.View):
         if failed:
             desc += "\n\n⚠️ 失敗項目：\n" + "\n".join(f"• `{name}`: `{err}`" for name, err in failed[:8])
         embed = discord.Embed(
-            title="🔄 3.0 熱重載結果",
+            title="🔄 4.0 熱重載結果",
             description=desc,
             color=Colors.SUCCESS if not failed else Colors.WARNING,
         )
@@ -96,7 +96,7 @@ class DevControlPanelView(discord.ui.View):
             size_kb = os.path.getsize(zip_path) / 1024
             file = discord.File(zip_path, filename="update_pack.zip")
             embed = discord.Embed(
-                title="📦 3.0 超輕量更新包",
+                title="📦 4.0 超輕量更新包",
                 description=f"✅ 已打包完成（`{size_kb:.2f} KB`，內含 SHA-256 `manifest.json`）。\n可直接搭配 `/dev upload` 或 `.apply` 熱套用。",
                 color=Colors.PRIMARY,
             )
@@ -119,9 +119,9 @@ class DevControlPanelView(discord.ui.View):
 
 
 class AutoUpdate(commands.Cog):
-    """倉鼠勇者 3.0 開發者中控、自動更新、上傳熱部署與終極清暫存系統"""
+    """倉鼠勇者4.0 開發者中控、自動更新、上傳熱部署與終極清暫存系統"""
 
-    dev_group = app_commands.Group(name="dev", description="🛠️ 倉鼠勇者 3.0 開發者專屬工具（清暫存、上傳、熱重載）")
+    dev_group = app_commands.Group(name="dev", description="🛠️ 倉鼠勇者4.0 開發者專屬工具（清暫存、上傳、熱重載）")
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
@@ -292,7 +292,7 @@ class AutoUpdate(commands.Cog):
     # /dev 開發者專屬 Slash 指令群組
     # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-    @dev_group.command(name="panel", description="開啟倉鼠勇者 3.0 開發者中控互動面板")
+    @dev_group.command(name="panel", description="開啟倉鼠勇者4.0 開發者中控互動面板")
     async def dev_panel(self, interaction: discord.Interaction):
         if not await self._is_dev(interaction.user):
             return await interaction.response.send_message("❌ 僅限 Bot 開發者使用。", ephemeral=True)
@@ -321,7 +321,7 @@ class AutoUpdate(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         report = await self.run_cleanup_report(remove_update_pack=remove_pack)
         embed = discord.Embed(
-            title="🧹 3.0 終極清暫存完成",
+            title="🧹 4.0 終極清暫存完成",
             description=report.to_summary(),
             color=Colors.SUCCESS,
         )
@@ -441,9 +441,9 @@ class AutoUpdate(commands.Cog):
                 f"🏷️ **Git Commit**：`{commit_info}`\n"
                 f"🌐 **GitHub 倉庫**：`{self.repo}` (`{self.branch}`)\n\n"
                 "1. ⚡ **雙方案極速分流引擎（Free vs Pro）**\n"
-                "   • 記憶體 TTL 快取加速 Pro 查詢，Pro 享 **0 秒極速連發**，免費版為 3.0 秒標準節流。\n"
+                "   • 記憶體 TTL 快取加速 Pro 查詢，Pro 享 **0 秒極速連發**，免費版為 4.0 秒標準節流。\n"
                 "   • 新增 `/plan` 雙方案對比視覺卡。\n\n"
-                "2. 🎨 **3.0 全新程式化圖片 UI**\n"
+                "2. 🎨 **4.0 全新程式化圖片 UI**\n"
                 "   • `/help`、`/plan`、`/ping`、`/health`、`/userinfo`、`/serverinfo`、`/version` 全面升級深石板 × 暖琥珀高速圖卡。\n\n"
                 "3. 🧹 **零洗版淨化與假延遲移除**\n"
                 "   • 移除每 10 分鐘 Pro 廣告推播、打字/新訊/狀態洗版日誌、聊天誤觸與 27 秒假進度條。\n\n"
@@ -460,7 +460,7 @@ class AutoUpdate(commands.Cog):
         commit_info = await self.get_current_git_commit()
         await ctx.send(embed=self._build_changelog_embed(commit_info))
 
-    @app_commands.command(name="changelog", description="查看倉鼠勇者 3.0 最新更新紀錄與版本履歷")
+    @app_commands.command(name="changelog", description="查看倉鼠勇者4.0 最新更新紀錄與版本履歷")
     async def slash_changelog(self, interaction: discord.Interaction):
         commit_info = await self.get_current_git_commit()
         await interaction.response.send_message(embed=self._build_changelog_embed(commit_info))
@@ -473,7 +473,7 @@ class AutoUpdate(commands.Cog):
     async def sync_group(self, ctx: commands.Context):
         commit_info = await self.get_current_git_commit()
         embed = discord.Embed(
-            title="🔄 倉鼠勇者 3.0 自動同步與更新系統",
+            title="🔄 倉鼠勇者4.0 自動同步與更新系統",
             description=(
                 f"**目前版本 (Commit):** `{commit_info}`\n"
                 f"**GitHub 倉庫:** `{self.repo}` (`{self.branch}`)\n\n"
@@ -481,7 +481,7 @@ class AutoUpdate(commands.Cog):
                 f"`{ctx.prefix}sync run` — 清理磁碟 + GitHub 同步並熱重啟\n"
                 f"`{ctx.prefix}clean` — 終極清暫存（磁碟 + SQLite + RAM）\n"
                 f"`{ctx.prefix}pack` / `{ctx.prefix}apply` — 產生或套用超輕量更新包\n"
-                "`/dev panel` — 開啟 3.0 互動式開發者控制台"
+                "`/dev panel` — 開啟 4.0 互動式開發者控制台"
             ),
             color=Colors.PRIMARY,
         )
@@ -505,7 +505,7 @@ class AutoUpdate(commands.Cog):
 
     async def run_update_process(self, update_status_func) -> bool:
         """核心更新與重啟流程：終極清暫存 → git fetch & reset → (Zip 備援)"""
-        await update_status_func("🚀 正在啟動 3.0 升級更新流程...")
+        await update_status_func("🚀 正在啟動 4.0 升級更新流程...")
 
         await update_status_func("🧹 Step 0/3: 正在執行終極清暫存...")
         cleanup_result = await self.run_cleanup()
@@ -555,7 +555,7 @@ class AutoUpdate(commands.Cog):
 
             await update_status_func("📥 Step 2/3: 透過 GitHub API 下載最新程式碼 Zip...")
             headers = {
-                "User-Agent": "HamsterHero-3.0-AutoUpdater",
+                "User-Agent": "HamsterHero-4.0-AutoUpdater",
                 "Accept": "application/vnd.github+json",
             }
             if self.token:
@@ -606,7 +606,7 @@ class AutoUpdate(commands.Cog):
 
     @commands.command(name="pack", aliases=["更新包", "buildpack"])
     async def pack_command(self, ctx: commands.Context):
-        """生成並發送 3.0 超輕量更新包 (.pack)"""
+        """生成並發送 4.0 超輕量更新包 (.pack)"""
         try:
             from build_update_pack import build_pack
             zip_path = await asyncio.to_thread(build_pack, True)
@@ -667,7 +667,7 @@ class AutoUpdate(commands.Cog):
     async def clean_command(self, ctx: commands.Context):
         """立即執行終極清暫存 (.clean)"""
         server_id = os.getenv("SERVER_ID", "local")
-        msg = await ctx.send(f"🧹 **[{server_id}]** 正在執行 3.0 終極清暫存...")
+        msg = await ctx.send(f"🧹 **[{server_id}]** 正在執行 4.0 終極清暫存...")
         report = await self.run_cleanup()
         await msg.edit(content=f"**[{server_id}]** {report}")
 

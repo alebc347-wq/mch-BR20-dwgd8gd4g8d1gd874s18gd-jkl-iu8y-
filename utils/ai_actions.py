@@ -1,5 +1,5 @@
 """
-倉鼠勇者 4.0 — AI 自然語言伺服器管理執行器（含嚴格權限與安全限制）
+倉鼠勇者4.0 — AI 自然語言伺服器管理執行器（含嚴格權限與安全限制）
 支援透過自然語言請 AI 執行：
 - timeout（禁言成員，上限 1440 分鐘）
 - kick（踢出成員）
@@ -93,14 +93,14 @@ async def handle_ai_with_actions(
         if target.id == guild.owner_id or target.guild_permissions.administrator:
             return "🛡️ 安全限制：無法對伺服器擁有者或管理員執行禁言。", None
         mins = max(1, min(1440, int(plan.get("minutes") or 10)))
-        reason = str(plan.get("reason") or f"由 {author} 透過倉鼠勇者 4.0 AI 執行")
+        reason = str(plan.get("reason") or f"由 {author} 透過倉鼠勇者4.0 AI 執行")
         await target.timeout(timedelta(minutes=mins), reason=reason)
         embed = discord.Embed(
             title="🔇 AI 已執行禁言",
             description=f"對象：{target.mention}\n時長：**{mins} 分鐘**\n原因：{reason}",
             color=Colors.TIMEOUT,
         )
-        embed.set_footer(text="倉鼠勇者 4.0 (clb 2) • 由一塊鼠餅開發")
+        embed.set_footer(text="倉鼠勇者4.0 (clb 2) • 由一塊鼠餅開發")
         return "", embed
 
     # ── 2. 踢出 (kick) ──
@@ -112,14 +112,14 @@ async def handle_ai_with_actions(
             return "❌ 找不到要踢出的對象，請 `@標記` 那位成員。", None
         if target.id == guild.owner_id or target.guild_permissions.administrator:
             return "🛡️ 安全限制：無法踢出伺服器擁有者或管理員。", None
-        reason = str(plan.get("reason") or f"由 {author} 透過倉鼠勇者 4.0 AI 執行")
+        reason = str(plan.get("reason") or f"由 {author} 透過倉鼠勇者4.0 AI 執行")
         await target.kick(reason=reason)
         embed = discord.Embed(
             title="🥾 AI 已執行踢出",
             description=f"對象：**{target}**\n原因：{reason}",
             color=Colors.KICK,
         )
-        embed.set_footer(text="倉鼠勇者 4.0 (clb 2) • 由一塊鼠餅開發")
+        embed.set_footer(text="倉鼠勇者4.0 (clb 2) • 由一塊鼠餅開發")
         return "", embed
 
     # ── 3. 建立頻道 (create_channel) ──
@@ -139,7 +139,7 @@ async def handle_ai_with_actions(
             description=f"已為你建立頻道：{new_ch.mention}（類型：`{ch_type}`）",
             color=Colors.SUCCESS,
         )
-        embed.set_footer(text="倉鼠勇者 4.0 (clb 2) • 由一塊鼠餅開發")
+        embed.set_footer(text="倉鼠勇者4.0 (clb 2) • 由一塊鼠餅開發")
         return "", embed
 
     # ── 4. 清理訊息 (purge) ──
@@ -154,7 +154,7 @@ async def handle_ai_with_actions(
                 description=f"已刪除本頻道最近 **{len(deleted)}** 則訊息（單次上限 50 則）。",
                 color=Colors.PURGE,
             )
-            embed.set_footer(text="倉鼠勇者 4.0 (clb 2) • 由一塊鼠餅開發")
+            embed.set_footer(text="倉鼠勇者4.0 (clb 2) • 由一塊鼠餅開發")
             return "", embed
         return "❌ 這個頻道不支援批次清理訊息。", None
 
@@ -180,7 +180,7 @@ async def handle_ai_with_actions(
         title = str(plan.get("title") or "📢 伺服器公告")[:256]
         content = str(plan.get("content") or plan.get("reply") or prompt)[:4000]
         embed = discord.Embed(title=title, description=content, color=Colors.PRIMARY)
-        embed.set_footer(text=f"由 {author.display_name} 透過倉鼠勇者 4.0 (clb 2) 發布")
+        embed.set_footer(text=f"由 {author.display_name} 透過倉鼠勇者4.0 (clb 2) 發布")
         return "", embed
 
     return str(plan.get("reply") or res.text), None
