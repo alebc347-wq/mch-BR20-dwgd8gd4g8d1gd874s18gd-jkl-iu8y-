@@ -17,7 +17,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", write_through=True)
 
 OUTPUT_ZIP = "update_pack.zip"
-INCLUDE_FILES = ["main.py", "config.py", "requirements.txt", ".env.example"]
+INCLUDE_FILES = ["main.py", "config.py", "web_dashboard.py", "requirements.txt", ".env.example"]
 INCLUDE_DIRS = ["cogs", "utils"]
 EXCLUDE_EXTS = {".pyc", ".pyo", ".tmp", ".log", ".bak", ".swp", ".zip"}
 EXCLUDE_DIRS = {"__pycache__", ".git", ".agents", "data", "tests", "scratch", ".github", ".gemini", ".pytest_cache"}
@@ -44,7 +44,7 @@ def build_pack(clean_first: bool = True) -> str:
         except OSError:
             pass
 
-    version = "3.0.0"
+    version = "4.0.0"
     try:
         from config import BOT_VERSION
         version = BOT_VERSION

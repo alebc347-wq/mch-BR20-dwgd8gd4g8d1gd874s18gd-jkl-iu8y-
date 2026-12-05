@@ -148,15 +148,15 @@ class Pro(commands.Cog):
         file = discord.File(img_buf, filename="hamster_plan_3_0.png")
 
         embed = discord.Embed(
-            title="⚡ 倉鼠勇者 3.0 — PRO 疾速版已啟用" if is_pro else "⚡ 倉鼠勇者 3.0 — 雙方案對比",
+            title="⚡ 倉鼠勇者 4.0 — PRO 疾速與 AI 官方額度已啟用" if is_pro else "⚡ 倉鼠勇者 4.0 — 雙方案對比",
             description=(
-                f"目前方案：**{'PRO 疾速版（0 秒連發）' if is_pro else 'FREE 免費版（3.0 秒節流）'}**"
-                + (f" • 到期：`{exp_text}`" if is_pro else "\n點擊下方按鈕輸入金鑰即可立即切換至疾速通道。")
+                f"目前方案：**{'PRO 疾速版（0 秒連發 + 官方 AI 每月額度）' if is_pro else 'FREE 免費版（3.0 秒節流 + AI 需自填 Key）'}**"
+                + (f" • 到期：`{exp_text}`" if is_pro else "\n點擊下方按鈕輸入金鑰即可立即切換至疾速通道與官方 AI 額度。")
             ),
             color=Colors.PRO if is_pro else Colors.PRIMARY,
         )
         embed.set_image(url="attachment://hamster_plan_3_0.png")
-        embed.set_footer(text="倉鼠勇者 3.0 • Free / Pro 雙方案系統")
+        embed.set_footer(text="倉鼠勇者 4.0 • Free / Pro 雙方案 + AI 官方每月額度系統")
         await interaction.followup.send(embed=embed, file=file, view=view, ephemeral=True)
 
     @app_commands.command(name="pro", description="查看或啟用本伺服器的 3.0 Pro 疾速方案")

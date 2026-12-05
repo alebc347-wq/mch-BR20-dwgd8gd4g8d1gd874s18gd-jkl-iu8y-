@@ -11,10 +11,44 @@ env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
 load_dotenv(dotenv_path=env_path, override=True)
 
 # ─── Bot 基本設定 ───────────────────────────────────────────
-BOT_VERSION = "3.0.0"
+BOT_VERSION = "4.0.0"
+BOT_NAME = "倉鼠勇者 4.0"
 BOT_TOKEN = os.getenv("DISCORD_TOKEN", "")
 BOT_PREFIX = os.getenv("BOT_PREFIX", ".")
 OWNER_ID = int(os.getenv("OWNER_ID", "0"))
+
+# ─── 倉鼠勇者 4.0 官方 AI 引擎設定（密文存 GitHub，主金鑰放主機 .env） ──
+from utils.secret_vault import decrypt_secret as _decrypt_secret
+
+KEY_VAULT_SECRET = os.getenv("KEY_VAULT_SECRET", "").strip()
+if not KEY_VAULT_SECRET:
+    try:
+        from vault_key import KEY_VAULT_SECRET as _LOCAL_VAULT_SECRET
+        KEY_VAULT_SECRET = str(_LOCAL_VAULT_SECRET).strip()
+    except Exception:
+        KEY_VAULT_SECRET = ""
+
+_ENC_GROQ_KEY = "v1:AuunP2jDLk9j9b43WmGoS0fzeU6LeN_QuKnUlG0fGylvQ6cEX5o2kwLhS_v9LBYMAT6KTWQbZ1HDDhwmZ8YhdGIbav6UAqQSFOaZc9h1Xe2pJ_VXKBMQIuDGF8ZIRLWZncTlrBZ-HUU="
+_ENC_OPENROUTER_KEY = "v1:pkoUB--EaAlh_6nC1VAZOJyB-7Z-tGlsRv_OWUH3Nm94C8yPdSYuih3wgLlS22VhAxh5E5lelwjM71q1uqU-nq3CWurHCexpY2mRW8W90pnZJBSlLiZ7w-4buD7wlwJ6MqzupLjNneYGEA8Mgyo4Y3RmQpmGeyW45g=="
+_ENC_CLOUDFLARE_TOKEN = "v1:-cuYGMN1dMa2mAp1UwlRnvm33IUJVjHnzYOKvUIyipKwGrE_BroS4X4kRj5idhAX7_sbAripjrdK84p4YILlyIdXf5PvfxW_UXd0J9-1vaDcpw8VUXz-AuHNRZ242TOMBYyg14w="
+
+OFFICIAL_GROQ_API_KEY = os.getenv("OFFICIAL_GROQ_API_KEY") or _decrypt_secret(_ENC_GROQ_KEY, KEY_VAULT_SECRET)
+OFFICIAL_OPENROUTER_API_KEY = os.getenv("OFFICIAL_OPENROUTER_API_KEY") or _decrypt_secret(_ENC_OPENROUTER_KEY, KEY_VAULT_SECRET)
+OFFICIAL_CLOUDFLARE_API_TOKEN = os.getenv("OFFICIAL_CLOUDFLARE_API_TOKEN") or _decrypt_secret(_ENC_CLOUDFLARE_TOKEN, KEY_VAULT_SECRET)
+OFFICIAL_CLOUDFLARE_ACCOUNT_ID = os.getenv("OFFICIAL_CLOUDFLARE_ACCOUNT_ID", "")
+
+# Pro 官方 API 每月硬性上限（每個月 1 日 00:00 UTC+8 自動歸零）
+PRO_AI_MONTHLY_REQUEST_LIMIT = int(os.getenv("PRO_AI_MONTHLY_REQUEST_LIMIT", "120"))
+PRO_AI_MONTHLY_TOKEN_LIMIT = int(os.getenv("PRO_AI_MONTHLY_TOKEN_LIMIT", "60000"))
+
+# ─── 倉鼠勇者 4.0 內建網站控制面板設定 ─────────────────────────
+WEB_ENABLED = os.getenv("WEB_ENABLED", "true").lower() == "true"
+WEB_HOST = os.getenv("WEB_HOST", "0.0.0.0")
+WEB_PORT = int(os.getenv("PORT", os.getenv("WEB_PORT", "8080")))
+WEB_BASE_URL = os.getenv("WEB_BASE_URL", f"http://localhost:{WEB_PORT}").rstrip("/")
+DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID", "")
+DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET", "")
+WEB_SESSION_SECRET = os.getenv("WEB_SESSION_SECRET", "hamster-hero-4-0-session-key")
 
 # ─── 雙主機總控協調頻道設定 ──────────────────────────────────
 DEFAULT_COORDINATION_CHANNEL_ID = 1573278907996577953

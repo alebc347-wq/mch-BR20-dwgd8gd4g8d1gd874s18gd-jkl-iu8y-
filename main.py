@@ -222,19 +222,24 @@ class ProBot(commands.Bot):
     """專業 Discord Bot 主類別"""
 
     def __init__(self, db_path: str | None = None):
-        intents = discord.Intents.all()
-        
+        intents = discord.Intents.default()
+        intents.message_content = True
+        intents.members = True
+        intents.guilds = True
+
         super().__init__(
             command_prefix=BOT_PREFIX,
             intents=intents,
             help_command=None,  # 使用自訂 help
+            max_messages=200,  # 雲端低記憶體最佳化（預設 1000）
+            chunk_guilds_at_startup=False,  # 避免啟動時大量抓成員吃掉雲端 RAM
             activity=discord.Activity(
                 type=discord.ActivityType.playing,
-                name="機器人正在啟動中…",
+                name="倉鼠勇者 4.0 啟動中…",
             ),
             status=discord.Status.dnd,
         )
-        
+
         self.db = Database(db_path=db_path)
         self.tree.on_error = self.on_tree_error
         self.status_list = load_statuses()
@@ -243,6 +248,8 @@ class ProBot(commands.Bot):
         self.exit_code = 0
         self._ready_initialized = False
         self._status_task: asyncio.Task | None = None
+        self._web_task: asyncio.Task | None = None
+        self._web_server = None
         self._coordination_channel_id = resolve_coordination_channel_id()
 
         self.promo_statuses = self._load_promo_statuses()
@@ -330,45 +337,48 @@ class ProBot(commands.Bot):
         await self.db.connect()
         print("✅ 資料庫已連接")
         
-        # 載入所有 Cogs
+        # 倉鼠勇者 4.0 雲端輕量核心模組（已移除舊版冗餘與高耗能模組，降低記憶體與 CPU 佔用）
         cog_files = [
+            "cogs.ai_hub",
             "cogs.general",
             "cogs.moderation",
             "cogs.auto_mod",
             "cogs.logging_cog",
-            "cogs.youtube",
-            "cogs.sponsor",
-            "cogs.music",
             "cogs.pro",
-            "cogs.ultra",
             "cogs.entertainment",
             "cogs.giveaway",
-            "cogs.tools",
-            "cogs.crypto",
-            "cogs.calculator",
-            "cogs.community",
-            "cogs.fun_text",
             "cogs.economy",
-            "cogs.disaster",
-            "cogs.auto_reply",
-            "cogs.exam",
-            "cogs.guild_exam",
-            "cogs.cross_guild_chat",
-            "cogs.competitor",
             "cogs.auto_update",
-            "cogs.discord_control",
-            "cogs.role_claim",
-            "cogs.anti_plagiarism",
-            "cogs.appeal",
             "cogs.rest_mode",
         ]
-        
+
         for cog in cog_files:
             try:
                 await self.load_extension(cog)
                 print(f"  ✅ 已載入: {cog}")
             except Exception as e:
                 print(f"  ❌ 載入失敗: {cog} — {e}")
+
+        # 同進程啟動 4.0 內建輕量網站控制中心（零額外進程開銷）
+        from config import WEB_ENABLED, WEB_HOST, WEB_PORT
+        if WEB_ENABLED and self._web_task is None:
+            try:
+                import uvicorn
+                from web_dashboard import create_web_app
+
+                web_app = create_web_app(self)
+                uv_config = uvicorn.Config(
+                    web_app,
+                    host=WEB_HOST,
+                    port=WEB_PORT,
+                    log_level="warning",
+                    access_log=False,
+                )
+                self._web_server = uvicorn.Server(uv_config)
+                self._web_task = asyncio.create_task(self._web_server.serve())
+                print(f"🌐 倉鼠勇者 4.0 網站控制中心已啟動：http://{WEB_HOST}:{WEB_PORT}")
+            except Exception as e:
+                print(f"⚠️ 內建網站啟動失敗（不影響機器人運作）：{e}")
         
         # 註冊主備狀態與休息模式指令過濾器
         @self.check
@@ -889,6 +899,10 @@ class ProBot(commands.Bot):
         """Bot 關閉時清理"""
         if self._status_task and not self._status_task.done():
             self._status_task.cancel()
+        if self._web_server is not None:
+            self._web_server.should_exit = True
+        if self._web_task and not self._web_task.done():
+            self._web_task.cancel()
         await self.db.close()
         await super().close()
 

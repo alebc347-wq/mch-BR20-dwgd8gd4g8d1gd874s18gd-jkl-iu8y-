@@ -1,0 +1,755 @@
+"""
+倉鼠勇者 4.0 — 全域 AI 中控、AI 管理助手、AI 遊戲中心與 AI 工具箱
+每個功能皆附帶互動選單、按鈕與彈窗 UI，並全面受 Pro 官方每月額度守門員控管。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Optional
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from config import BOT_VERSION, Colors
+from utils.ai_engine import (
+    AIBYOKRequiredError,
+    AIError,
+    AIQuotaExceededError,
+    DEFAULT_MODELS,
+    PROVIDER_LABELS,
+    QuotaStatus,
+    ai_engine,
+)
+
+
+def build_quota_embed(guild_name: str, status: QuotaStatus) -> discord.Embed:
+    """建立 4.0 AI 總控與額度儀表板卡片"""
+    if status.has_byok:
+        mode_text = "🔑 自訂 API Key (BYOK，不消耗官方額度)"
+        color = Colors.SUCCESS
+    elif status.is_pro:
+        mode_text = "⚡ Pro 官方 API Key（免填 Key，每月自動刷新額度）"
+        color = Colors.ERROR if status.is_exhausted else Colors.PRO
+    else:
+        mode_text = "🔒 免費方案（請點下方按鈕填入自己的 API Key，或升級 Pro）"
+        color = Colors.PRIMARY
+
+    req_bar = status.progress_bar(status.requests_used, status.request_limit)
+    tok_bar = status.progress_bar(status.tokens_used, status.token_limit)
+
+    embed = discord.Embed(
+        title=f"🐹 倉鼠勇者 {BOT_VERSION} — AI 全域中控台",
+        description=f"伺服器：**{guild_name}**\n目前模式：{mode_text}",
+        color=color,
+    )
+    embed.add_field(
+        name="🤖 目前 AI 引擎與模型",
+        value=f"引擎：**{PROVIDER_LABELS.get(status.provider, status.provider)}**\n模型：`{status.model}`",
+        inline=False,
+    )
+    embed.add_field(
+        name=f"📊 Pro 官方本月額度（{status.month_key}）",
+        value=(
+            f"請求次數：`{req_bar}` **{status.requests_used} / {status.request_limit}** 次\n"
+            f"Token 量：`{tok_bar}` **{status.tokens_used:,} / {status.token_limit:,}**\n"
+            f"下次刷新：`{status.reset_date}`"
+        ),
+        inline=False,
+    )
+    embed.set_footer(text=f"倉鼠勇者 {BOT_VERSION} • Groq / OpenRouter / Cloudflare Workers AI")
+    return embed
+
+
+def build_ai_error_embed(err: Exception) -> discord.Embed:
+    """將額度不足、未填 Key 或 API 錯誤轉為清楚的提示卡片"""
+    if isinstance(err, AIQuotaExceededError):
+        st = err.status
+        embed = discord.Embed(
+            title="🚫 本月 Pro 官方 AI 額度已達上限",
+            description=(
+                f"本伺服器本月（`{st.month_key}`）官方額度已用完，已自動阻擋後續官方 Key 請求。\n\n"
+                f"• 請求次數：**{st.requests_used} / {st.request_limit}**\n"
+                f"• Token 用量：**{st.tokens_used:,} / {st.token_limit:,}**\n"
+                f"• 自動刷新時間：`{st.reset_date}`\n\n"
+                "想立刻繼續使用？點 `/ai` 裡的「🔑 設定自訂 Key」填入自己的 Groq / OpenRouter / Cloudflare Key 即可。"
+            ),
+            color=Colors.ERROR,
+        )
+        return embed
+
+    if isinstance(err, AIBYOKRequiredError):
+        return discord.Embed(
+            title="🔑 需要 Pro 方案或自訂 API Key",
+            description=(
+                "本伺服器目前為免費方案，無法使用官方 API Key。\n"
+                "你有兩種方式啟用 AI：\n"
+                "1. 使用 `/ai` 點「🔑 設定自訂 Key」填入自己的 Groq / OpenRouter / Cloudflare Key。\n"
+                "2. 使用 `/pro` 升級 Pro 方案，免填 Key 直接享每月官方額度。"
+            ),
+            color=Colors.WARNING,
+        )
+
+    return discord.Embed(
+        title="⚠️ AI 執行時發生問題",
+        description=f"原因：`{err}`",
+        color=Colors.ERROR,
+    )
+
+
+# ─── Modals ────────────────────────────────────────────────────
+
+class AIAskModal(discord.ui.Modal, title="💬 向倉鼠勇者 4.0 AI 提問"):
+    question = discord.ui.TextInput(
+        label="想問什麼？",
+        placeholder="輸入問題、想法，或任何需要 AI 幫忙的事...",
+        style=discord.TextStyle.paragraph,
+        required=True,
+        max_length=1500,
+    )
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        try:
+            res = await ai_engine.complete(
+                interaction.client.db,
+                interaction.guild_id,
+                self.question.value,
+            )
+            embed = discord.Embed(
+                title="🐹 倉鼠勇者 AI 回覆",
+                description=res.text[:4000],
+                color=Colors.PRO if res.used_official_key else Colors.SUCCESS,
+            )
+            footer = f"{PROVIDER_LABELS.get(res.provider, res.provider)} • {res.model}"
+            if res.quota:
+                footer += f" • 本月剩餘 {res.quota.requests_remaining}/{res.quota.request_limit} 次"
+            embed.set_footer(text=footer)
+            await interaction.followup.send(embed=embed)
+        except Exception as err:
+            await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+
+class BYOKConfigModal(discord.ui.Modal, title="🔑 設定伺服器自訂 API Key (BYOK)"):
+    provider = discord.ui.TextInput(
+        label="供應商（groq / openrouter / cloudflare）",
+        placeholder="groq",
+        default="groq",
+        required=True,
+        max_length=20,
+    )
+    api_key = discord.ui.TextInput(
+        label="API Key / Token（留空代表清除自訂 Key）",
+        placeholder="貼上你的 API Key，留空則改回官方 Key（需 Pro）",
+        required=False,
+        max_length=250,
+    )
+    model_name = discord.ui.TextInput(
+        label="自訂模型名稱（可留空使用預設）",
+        placeholder="例如 llama-3.3-70b-versatile 或 openai/gpt-4o-mini",
+        required=False,
+        max_length=120,
+    )
+    cf_account = discord.ui.TextInput(
+        label="Cloudflare Account ID（僅 Cloudflare 需要，可留空）",
+        placeholder="留空時系統會嘗試自動查詢",
+        required=False,
+        max_length=80,
+    )
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if not interaction.user.guild_permissions.manage_guild:
+            return await interaction.response.send_message(
+                "❌ 需要「管理伺服器」權限才能修改 AI Key 設定。", ephemeral=True
+            )
+        prov = self.provider.value.strip().lower()
+        if prov not in ("groq", "openrouter", "cloudflare"):
+            return await interaction.response.send_message(
+                "❌ 供應商僅支援 `groq`、`openrouter` 或 `cloudflare`。", ephemeral=True
+            )
+
+        key_val = self.api_key.value.strip() or None
+        model_val = self.model_name.value.strip() or None
+        updates = {"provider": prov, "model": model_val}
+        if prov == "groq":
+            updates["groq_key"] = key_val
+        elif prov == "openrouter":
+            updates["openrouter_key"] = key_val
+        else:
+            updates["cloudflare_token"] = key_val
+            if self.cf_account.value.strip():
+                updates["cloudflare_account_id"] = self.cf_account.value.strip()
+
+        await ai_engine.update_guild_config(interaction.client.db, interaction.guild_id, **updates)
+        status = await ai_engine.get_quota_status(interaction.client.db, interaction.guild_id)
+        await interaction.response.send_message(
+            content="✅ 已更新伺服器 AI 設定。",
+            embed=build_quota_embed(interaction.guild.name, status),
+            ephemeral=True,
+        )
+
+
+class AIToolInputModal(discord.ui.Modal):
+    def __init__(self, mode: str, title: str, label: str, placeholder: str):
+        super().__init__(title=title)
+        self.mode = mode
+        self.text_input = discord.ui.TextInput(
+            label=label,
+            placeholder=placeholder,
+            style=discord.TextStyle.paragraph,
+            required=True,
+            max_length=1800,
+        )
+        self.add_item(self.text_input)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        prompts = {
+            "translate": (
+                "請將以下內容翻譯成自然流暢的台灣繁體中文（如果原本就是中文，請改成更自然口語、無 AI 味的版本）：\n\n"
+                f"{self.text_input.value}"
+            ),
+            "code": (
+                "請用清楚好懂的台灣繁體中文解釋這段程式碼在做什麼，並指出可能的 Bug 或改進方式：\n\n"
+                f"{self.text_input.value}"
+            ),
+            "announce": (
+                "請幫我把以下主題寫成一則適合發在 Discord 伺服器的公告或活動文案，語氣活潑自然、重點條理清楚、不要有官腔：\n\n"
+                f"{self.text_input.value}"
+            ),
+            "mod_reason": (
+                "請幫管理員把以下違規狀況整理成一段理性、明確、有禮貌但不失原則的 Discord 處分通知或勸導訊息：\n\n"
+                f"{self.text_input.value}"
+            ),
+        }
+        titles = {
+            "translate": "🌐 AI 自然翻譯 / 去 AI 味潤飾",
+            "code": "💻 AI 程式碼解析與除錯",
+            "announce": "📢 AI 活動公告文案",
+            "mod_reason": "🛡️ AI 管理處分 / 勸導文案",
+        }
+        try:
+            res = await ai_engine.complete(
+                interaction.client.db,
+                interaction.guild_id,
+                prompts[self.mode],
+                max_tokens=850,
+            )
+            embed = discord.Embed(
+                title=titles[self.mode],
+                description=res.text[:4000],
+                color=Colors.PRIMARY,
+            )
+            if res.quota:
+                embed.set_footer(
+                    text=f"本月 Pro 官方額度剩餘：{res.quota.requests_remaining}/{res.quota.request_limit} 次"
+                )
+            await interaction.followup.send(embed=embed)
+        except Exception as err:
+            await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+
+class QuickPurgeModal(discord.ui.Modal, title="🧹 快速清理頻道訊息"):
+    amount = discord.ui.TextInput(
+        label="要刪除的訊息數量（1 ~ 50）",
+        placeholder="例如 10",
+        required=True,
+        max_length=3,
+    )
+
+    async def on_submit(self, interaction: discord.Interaction):
+        if not interaction.user.guild_permissions.manage_messages:
+            return await interaction.response.send_message("❌ 需要「管理訊息」權限。", ephemeral=True)
+        try:
+            cnt = int(self.amount.value.strip())
+            if not (1 <= cnt <= 50):
+                raise ValueError
+        except ValueError:
+            return await interaction.response.send_message("❌ 請輸入 1 到 50 之間的整數。", ephemeral=True)
+
+        await interaction.response.defer(ephemeral=True)
+        deleted = await interaction.channel.purge(limit=cnt)
+        await interaction.followup.send(f"🧹 已清理 **{len(deleted)}** 則訊息。", ephemeral=True)
+
+
+# ─── AI 互動遊戲 Views ──────────────────────────────────────────
+
+class AIRPGView(discord.ui.View):
+    """AI 倉鼠地下城文字冒險：點按鈕直接推進下一回合"""
+
+    def __init__(self, owner_id: int, history: list[dict[str, str]], turn: int = 1):
+        super().__init__(timeout=300)
+        self.owner_id = owner_id
+        self.history = history
+        self.turn = turn
+
+    async def _advance(self, interaction: discord.Interaction, action_text: str):
+        if interaction.user.id != self.owner_id:
+            return await interaction.response.send_message("這場冒險是別人的，請用 `/ai_game` 開自己的新局！", ephemeral=True)
+        await interaction.response.defer()
+        self.history.append({"role": "user", "content": f"我選擇：{action_text}"})
+        try:
+            res = await ai_engine.complete(
+                interaction.client.db,
+                interaction.guild_id,
+                f"玩家在第 {self.turn} 回合選擇了「{action_text}」。"
+                "請用生動有趣的台灣口語描述結果（120 字以內），並列出接下來 3 個簡短行動選項（A、B、C）。",
+                history=self.history,
+                max_tokens=450,
+            )
+            self.history.append({"role": "assistant", "content": res.text})
+            self.turn += 1
+            embed = discord.Embed(
+                title=f"🏰 AI 倉鼠地下城 — 第 {self.turn} 回合",
+                description=res.text[:4000],
+                color=Colors.GAME,
+            )
+            embed.set_footer(text="點下方按鈕決定下一步行動")
+            await interaction.edit_original_response(embed=embed, view=self)
+        except Exception as err:
+            await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+    @discord.ui.button(label="A 勇敢前進", style=discord.ButtonStyle.primary)
+    async def opt_a(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._advance(interaction, "選項 A")
+
+    @discord.ui.button(label="B 謹慎調查", style=discord.ButtonStyle.secondary)
+    async def opt_b(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._advance(interaction, "選項 B")
+
+    @discord.ui.button(label="C 創意奇襲", style=discord.ButtonStyle.success)
+    async def opt_c(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._advance(interaction, "選項 C")
+
+    @discord.ui.button(label="結束冒險", style=discord.ButtonStyle.danger)
+    async def stop_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.owner_id:
+            return await interaction.response.send_message("只有開局者可以結束這場冒險。", ephemeral=True)
+        self.stop()
+        await interaction.response.edit_message(content="🏁 冒險已結束，歡迎隨時再來挑戰！", view=None)
+
+
+class AIQuizView(discord.ui.View):
+    """AI 四選一趣味問答互動按鈕"""
+
+    def __init__(self, answer_letter: str, explanation: str):
+        super().__init__(timeout=120)
+        self.answer_letter = answer_letter.upper()
+        self.explanation = explanation
+
+    async def _check(self, interaction: discord.Interaction, pick: str):
+        is_right = pick == self.answer_letter
+        msg = (
+            f"🎉 {interaction.user.mention} 答對了！正確答案就是 **{self.answer_letter}**。\n"
+            f"💡 解析：{self.explanation}"
+            if is_right
+            else f"❌ {interaction.user.mention} 選了 **{pick}**，可惜不對！正確答案是 **{self.answer_letter}**。\n"
+            f"💡 解析：{self.explanation}"
+        )
+        for child in self.children:
+            child.disabled = True
+        await interaction.response.edit_message(view=self)
+        await interaction.followup.send(msg)
+
+    @discord.ui.button(label="A", style=discord.ButtonStyle.primary)
+    async def btn_a(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._check(interaction, "A")
+
+    @discord.ui.button(label="B", style=discord.ButtonStyle.primary)
+    async def btn_b(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._check(interaction, "B")
+
+    @discord.ui.button(label="C", style=discord.ButtonStyle.primary)
+    async def btn_c(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._check(interaction, "C")
+
+    @discord.ui.button(label="D", style=discord.ButtonStyle.primary)
+    async def btn_d(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self._check(interaction, "D")
+
+
+# ─── 主控選單 Views ─────────────────────────────────────────────
+
+class ProviderSelect(discord.ui.Select):
+    def __init__(self, current_provider: str):
+        options = [
+            discord.SelectOption(
+                label="Groq 極速推論",
+                value="groq",
+                description="預設 llama-3.3-70b-versatile，回應速度最快",
+                emoji="⚡",
+                default=(current_provider == "groq"),
+            ),
+            discord.SelectOption(
+                label="OpenRouter 多模型路由",
+                value="openrouter",
+                description="預設 openai/gpt-4o-mini，彈性切換主流模型",
+                emoji="🌐",
+                default=(current_provider == "openrouter"),
+            ),
+            discord.SelectOption(
+                label="Cloudflare Workers AI",
+                value="cloudflare",
+                description="預設 @cf/meta/llama-3.3-70b-instruct-fp8-fast",
+                emoji="☁️",
+                default=(current_provider == "cloudflare"),
+            ),
+        ]
+        super().__init__(placeholder="切換本伺服器預設 AI 引擎...", options=options, row=0)
+
+    async def callback(self, interaction: discord.Interaction):
+        if not interaction.user.guild_permissions.manage_guild:
+            return await interaction.response.send_message(
+                "❌ 需要「管理伺服器」權限才能切換預設引擎。", ephemeral=True
+            )
+        prov = self.values[0]
+        await ai_engine.update_guild_config(
+            interaction.client.db,
+            interaction.guild_id,
+            provider=prov,
+            model=DEFAULT_MODELS[prov],
+        )
+        status = await ai_engine.get_quota_status(interaction.client.db, interaction.guild_id)
+        await interaction.response.edit_message(
+            embed=build_quota_embed(interaction.guild.name, status),
+            view=AIControlCenterView(status),
+        )
+
+
+class AIControlCenterView(discord.ui.View):
+    """倉鼠勇者 4.0 AI 總控台互動 UI"""
+
+    def __init__(self, status: QuotaStatus):
+        super().__init__(timeout=300)
+        self.add_item(ProviderSelect(status.provider))
+
+    @discord.ui.button(label="💬 立即提問", style=discord.ButtonStyle.primary, row=1)
+    async def btn_ask(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(AIAskModal())
+
+    @discord.ui.button(label="🔑 設定自訂 Key", style=discord.ButtonStyle.secondary, row=1)
+    async def btn_byok(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(BYOKConfigModal())
+
+    @discord.ui.button(label="🔄 刷新額度", style=discord.ButtonStyle.secondary, row=1)
+    async def btn_refresh(self, interaction: discord.Interaction, button: discord.ui.Button):
+        status = await ai_engine.get_quota_status(interaction.client.db, interaction.guild_id)
+        await interaction.response.edit_message(
+            embed=build_quota_embed(interaction.guild.name, status),
+            view=AIControlCenterView(status),
+        )
+
+    @discord.ui.button(label="🛡️ AI 管理助手", style=discord.ButtonStyle.success, row=2)
+    async def btn_mod(self, interaction: discord.Interaction, button: discord.ui.Button):
+        embed = discord.Embed(
+            title="🛡️ 倉鼠勇者 4.0 — AI 管理助手",
+            description="從下方選單選擇要執行的智慧管理或基礎管理功能。",
+            color=Colors.AUTOMOD,
+        )
+        await interaction.response.send_message(embed=embed, view=AIModPanelView(), ephemeral=True)
+
+    @discord.ui.button(label="🎮 AI 遊戲中心", style=discord.ButtonStyle.success, row=2)
+    async def btn_game(self, interaction: discord.Interaction, button: discord.ui.Button):
+        embed = discord.Embed(
+            title="🎮 倉鼠勇者 4.0 — AI 遊戲中心",
+            description="挑選一款由 AI 即時驅動的互動遊戲，直接點按鈕開玩！",
+            color=Colors.GAME,
+        )
+        await interaction.response.send_message(embed=embed, view=AIGameHubView())
+
+    @discord.ui.button(label="🧰 AI 工具箱", style=discord.ButtonStyle.success, row=2)
+    async def btn_tools(self, interaction: discord.Interaction, button: discord.ui.Button):
+        embed = discord.Embed(
+            title="🧰 倉鼠勇者 4.0 — AI 功能工具箱",
+            description="頻道摘要、自然翻譯去 AI 味、程式碼除錯、公告文案一鍵搞定。",
+            color=Colors.PRIMARY,
+        )
+        await interaction.response.send_message(embed=embed, view=AIToolsHubView())
+
+
+class AIModSelect(discord.ui.Select):
+    def __init__(self):
+        options = [
+            discord.SelectOption(label="AI 審查頻道風氣", value="audit_chat", description="讀取最近 20 則訊息，評估爭執或違規風險", emoji="🔍"),
+            discord.SelectOption(label="AI 撰寫處分 / 勸導文案", value="mod_reason", description="輸入狀況，AI 幫你寫出理性明確的通知", emoji="📝"),
+            discord.SelectOption(label="快速清理訊息 (Purge)", value="purge", description="彈窗輸入數量，快速刪除 1~50 則訊息", emoji="🧹"),
+        ]
+        super().__init__(placeholder="選擇管理動作...", options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        val = self.values[0]
+        if val == "purge":
+            return await interaction.response.send_modal(QuickPurgeModal())
+        if val == "mod_reason":
+            return await interaction.response.send_modal(
+                AIToolInputModal(
+                    "mod_reason",
+                    "🛡️ AI 撰寫處分 / 勸導文案",
+                    "簡述違規情形與處分方式",
+                    "例如：成員在一般頻道連續洗版廣告，決定禁言 1 小時",
+                )
+            )
+        if val == "audit_chat":
+            if not interaction.user.guild_permissions.manage_messages:
+                return await interaction.response.send_message("❌ 需要「管理訊息」權限。", ephemeral=True)
+            await interaction.response.defer(ephemeral=True)
+            lines = []
+            async for msg in interaction.channel.history(limit=20):
+                if not msg.author.bot and msg.content:
+                    lines.append(f"{msg.author.display_name}: {msg.content[:150]}")
+            lines.reverse()
+            if not lines:
+                return await interaction.followup.send("這個頻道最近沒有可供分析的文字訊息。", ephemeral=True)
+            try:
+                res = await ai_engine.complete(
+                    interaction.client.db,
+                    interaction.guild_id,
+                    "以下是 Discord 頻道最近的對話紀錄，請以伺服器管理員助手的角度，簡短評估目前氣氛、是否有潛在違規/爭執風險，以及是否需要介入：\n\n"
+                    + "\n".join(lines),
+                    max_tokens=500,
+                )
+                embed = discord.Embed(
+                    title=f"🔍 #{interaction.channel.name} AI 風氣審查報告",
+                    description=res.text[:4000],
+                    color=Colors.AUTOMOD,
+                )
+                await interaction.followup.send(embed=embed, ephemeral=True)
+            except Exception as err:
+                await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+
+class AIModPanelView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=300)
+        self.add_item(AIModSelect())
+
+
+class AIGameSelect(discord.ui.Select):
+    def __init__(self):
+        options = [
+            discord.SelectOption(label="🏰 AI 倉鼠地下城 RPG", value="rpg", description="AI 即時生成劇情與按鈕選項的文字冒險", emoji="🏰"),
+            discord.SelectOption(label="🧠 AI 趣味四選一問答", value="quiz", description="AI 出題 + A/B/C/D 按鈕搶答", emoji="🧠"),
+            discord.SelectOption(label="🔮 AI 腦筋急轉彎", value="riddle", description="來一題台灣人會笑出來的腦筋急轉彎", emoji="🔮"),
+        ]
+        super().__init__(placeholder="選擇要玩的 AI 遊戲...", options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        val = self.values[0]
+        await interaction.response.defer()
+        try:
+            if val == "rpg":
+                res = await ai_engine.complete(
+                    interaction.client.db,
+                    interaction.guild_id,
+                    "請開啟一場「倉鼠勇者地下城」文字冒險第 1 回合（120 字以內），場景有趣有畫面感，最後列出 A、B、C 三個簡短行動選項。",
+                    max_tokens=450,
+                )
+                history = [{"role": "assistant", "content": res.text}]
+                embed = discord.Embed(
+                    title="🏰 AI 倉鼠地下城 — 第 1 回合",
+                    description=res.text[:4000],
+                    color=Colors.GAME,
+                )
+                await interaction.followup.send(embed=embed, view=AIRPGView(interaction.user.id, history, 1))
+                return
+
+            if val == "quiz":
+                res = await ai_engine.complete(
+                    interaction.client.db,
+                    interaction.guild_id,
+                    '請出一題有趣的常識或冷知識四選一問答，嚴格只回傳 JSON 格式：'
+                    '{"question":"題目","A":"選項A","B":"選項B","C":"選項C","D":"選項D","answer":"A","explanation":"簡短解析"}',
+                    max_tokens=400,
+                )
+                match = re.search(r"\{.*\}", res.text, re.S)
+                data = json.loads(match.group(0)) if match else {}
+                q = data.get("question", "哪一種動物每天可以睡超過 18 小時？")
+                ans = data.get("answer", "A")
+                exp = data.get("explanation", "無尾熊因為桉樹葉熱量低，需要大量睡眠節省體力。")
+                embed = discord.Embed(
+                    title="🧠 AI 趣味四選一問答",
+                    description=(
+                        f"**{q}**\n\n"
+                        f"**A.** {data.get('A', '無尾熊')}\n"
+                        f"**B.** {data.get('B', '長頸鹿')}\n"
+                        f"**C.** {data.get('C', '海豚')}\n"
+                        f"**D.** {data.get('D', '老鷹')}"
+                    ),
+                    color=Colors.GAME,
+                )
+                await interaction.followup.send(embed=embed, view=AIQuizView(ans, exp))
+                return
+
+            if val == "riddle":
+                res = await ai_engine.complete(
+                    interaction.client.db,
+                    interaction.guild_id,
+                    "請出一題有趣的台灣風格腦筋急轉彎，並把答案用 Discord 防雷語法 ||答案|| 藏在最後一行。",
+                    max_tokens=250,
+                )
+                embed = discord.Embed(
+                    title="🔮 AI 腦筋急轉彎",
+                    description=res.text[:4000],
+                    color=Colors.GAME,
+                )
+                await interaction.followup.send(embed=embed)
+        except Exception as err:
+            await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+
+class AIGameHubView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=300)
+        self.add_item(AIGameSelect())
+
+
+class AIToolsSelect(discord.ui.Select):
+    def __init__(self):
+        options = [
+            discord.SelectOption(label="📝 AI 頻道重點摘要", value="summary", description="自動整理本頻道最近 25 則對話重點", emoji="📝"),
+            discord.SelectOption(label="🌐 AI 自然翻譯 / 去 AI 味潤飾", value="translate", description="翻成自然繁中或把官腔改得像真人寫的", emoji="🌐"),
+            discord.SelectOption(label="💻 AI 程式碼除錯與解釋", value="code", description="貼上程式碼，幫你找 Bug 與講解", emoji="💻"),
+            discord.SelectOption(label="📢 AI 公告 / 活動文案生成", value="announce", description="輸入主題，馬上產出 Discord 公告", emoji="📢"),
+        ]
+        super().__init__(placeholder="選擇 AI 工具...", options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        val = self.values[0]
+        if val == "summary":
+            await interaction.response.defer()
+            lines = []
+            async for msg in interaction.channel.history(limit=25):
+                if not msg.author.bot and msg.content:
+                    lines.append(f"{msg.author.display_name}: {msg.content[:150]}")
+            lines.reverse()
+            if not lines:
+                return await interaction.followup.send("這個頻道最近沒有文字訊息可以整理。", ephemeral=True)
+            try:
+                res = await ai_engine.complete(
+                    interaction.client.db,
+                    interaction.guild_id,
+                    "請幫我把以下 Discord 頻道最近的聊天紀錄整理成精簡好讀的重點摘要（台灣繁體中文、自然口語）：\n\n"
+                    + "\n".join(lines),
+                    max_tokens=600,
+                )
+                embed = discord.Embed(
+                    title=f"📝 #{interaction.channel.name} 對話重點摘要",
+                    description=res.text[:4000],
+                    color=Colors.PRIMARY,
+                )
+                await interaction.followup.send(embed=embed)
+            except Exception as err:
+                await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+            return
+
+        modal_cfg = {
+            "translate": ("🌐 AI 翻譯與去 AI 味潤飾", "輸入要翻譯或潤飾的文字", "貼上英文、日文，或想改得更自然的中文..."),
+            "code": ("💻 AI 程式碼除錯與解釋", "貼上程式碼", "貼上 Python / JS / 其他程式碼片段..."),
+            "announce": ("📢 AI 活動 / 公告文案生成", "輸入活動主題與重點", "例如：這週五晚上 8 點舉辦抽獎活動，獎品是 Nitro"),
+        }
+        title, label, ph = modal_cfg[val]
+        await interaction.response.send_modal(AIToolInputModal(val, title, label, ph))
+
+
+class AIToolsHubView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=300)
+        self.add_item(AIToolsSelect())
+
+
+# ─── Cog 主體 ───────────────────────────────────────────────────
+
+class AIHub(commands.Cog):
+    """倉鼠勇者 4.0 全域 AI 系統"""
+
+    def __init__(self, bot: commands.Bot):
+        self.bot = bot
+
+    @app_commands.command(name="ai", description="開啟倉鼠勇者 4.0 AI 總控台（引擎切換、Pro 額度、BYOK、管理、遊戲、工具）")
+    async def ai_panel(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
+        await interaction.response.defer(ephemeral=True)
+        status = await ai_engine.get_quota_status(self.bot.db, interaction.guild_id)
+        await interaction.followup.send(
+            embed=build_quota_embed(interaction.guild.name, status),
+            view=AIControlCenterView(status),
+            ephemeral=True,
+        )
+
+    @app_commands.command(name="ai_ask", description="直接向倉鼠勇者 4.0 AI 提問")
+    @app_commands.describe(prompt="你想問的問題或指令")
+    async def ai_ask(self, interaction: discord.Interaction, prompt: str):
+        if not interaction.guild:
+            return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
+        await interaction.response.defer()
+        try:
+            res = await ai_engine.complete(self.bot.db, interaction.guild_id, prompt)
+            embed = discord.Embed(
+                title="🐹 倉鼠勇者 4.0 AI",
+                description=res.text[:4000],
+                color=Colors.PRO if res.used_official_key else Colors.SUCCESS,
+            )
+            footer = f"{PROVIDER_LABELS.get(res.provider, res.provider)} • {res.model}"
+            if res.quota:
+                footer += f" • 本月剩餘 {res.quota.requests_remaining}/{res.quota.request_limit} 次"
+            embed.set_footer(text=footer)
+            await interaction.followup.send(embed=embed)
+        except Exception as err:
+            await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+    @app_commands.command(name="ai_mod", description="開啟 AI 管理助手與基礎管理選單 UI")
+    async def ai_mod(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
+        embed = discord.Embed(
+            title="🛡️ 倉鼠勇者 4.0 — AI 管理助手",
+            description="透過下方下拉選單執行 AI 頻道風氣審查、AI 處分文案撰寫或快速清理訊息。",
+            color=Colors.AUTOMOD,
+        )
+        await interaction.response.send_message(embed=embed, view=AIModPanelView(), ephemeral=True)
+
+    @app_commands.command(name="ai_game", description="開啟 AI 遊戲中心（地下城 RPG、四選一問答、腦筋急轉彎）")
+    async def ai_game(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
+        embed = discord.Embed(
+            title="🎮 倉鼠勇者 4.0 — AI 遊戲中心",
+            description="從下方選單挑一款遊戲，AI 會即時出題或生成冒險劇情！",
+            color=Colors.GAME,
+        )
+        await interaction.response.send_message(embed=embed, view=AIGameHubView())
+
+    @app_commands.command(name="ai_tools", description="開啟 AI 功能工具箱（頻道摘要、自然翻譯、程式碼除錯、公告文案）")
+    async def ai_tools(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
+        embed = discord.Embed(
+            title="🧰 倉鼠勇者 4.0 — AI 功能工具箱",
+            description="選擇需要的 AI 工具，快速整理頻道重點、翻譯潤飾或產出活動公告。",
+            color=Colors.PRIMARY,
+        )
+        await interaction.response.send_message(embed=embed, view=AIToolsHubView())
+
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message):
+        """在伺服器內直接 @提及機器人即可跟 AI 對話（同樣受 Pro 額度 / BYOK 控管）"""
+        if message.author.bot or not message.guild or not self.bot.user:
+            return
+        if self.bot.user not in message.mentions:
+            return
+        content = re.sub(rf"<@!?{self.bot.user.id}>", "", message.content).strip()
+        if not content:
+            return
+        async with message.channel.typing():
+            try:
+                res = await ai_engine.complete(self.bot.db, message.guild.id, content, max_tokens=550)
+                await message.reply(res.text[:1950], mention_author=False)
+            except Exception as err:
+                await message.reply(embed=build_ai_error_embed(err), mention_author=False)
+
+
+async def setup(bot: commands.Bot):
+    await bot.add_cog(AIHub(bot))

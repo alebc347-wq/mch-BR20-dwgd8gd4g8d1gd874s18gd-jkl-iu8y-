@@ -39,3 +39,6 @@ da388f804_user_manual.md
 *.png
 !assets/**/*.png
 !assets/*.png
+
+# 主機專用金鑰檔（絕不上傳 GitHub）
+vault_key.py
