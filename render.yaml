@@ -3,7 +3,7 @@ services:
     name: hamster-hero-4
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt
+    buildCommand: pip install -r requirements.txt && mkdir -p assets/fonts && curl -sL "https://github.com/google/fonts/raw/main/ofl/notosanstc/NotoSansTC%5Bwght%5D.ttf" -o assets/fonts/NotoSansTC.ttf
     startCommand: python main.py
     healthCheckPath: /health
     envVars:
