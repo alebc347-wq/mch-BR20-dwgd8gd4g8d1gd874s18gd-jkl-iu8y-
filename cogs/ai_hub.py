@@ -699,11 +699,14 @@ class AIHub(commands.Cog):
             return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
         await interaction.response.defer()
         try:
-            text, action_embed = await handle_ai_with_actions(
+            text, action_embed, action_view = await handle_ai_with_actions(
                 self.bot.db, interaction.guild, interaction.channel, interaction.user, prompt
             )
             if action_embed:
-                await interaction.followup.send(embed=action_embed)
+                if action_view:
+                    await interaction.followup.send(embed=action_embed, view=action_view)
+                else:
+                    await interaction.followup.send(embed=action_embed)
                 return
             embed = discord.Embed(
                 title="🐹 倉鼠勇者4.0 (clb 2)",
@@ -714,6 +717,25 @@ class AIHub(commands.Cog):
             await interaction.followup.send(embed=embed)
         except Exception as err:
             await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+    @app_commands.command(name="pro_revoke", description="移除本伺服器的 Pro / Ultra 方案（恢復成免費版，方便測試）")
+    async def pro_revoke(self, interaction: discord.Interaction):
+        if not interaction.guild:
+            return await interaction.response.send_message("❌ 請在伺服器內使用。", ephemeral=True)
+        if not (interaction.user.guild_permissions.administrator or interaction.user.id == 1437408048934027274):
+            return await interaction.response.send_message("❌ 需要伺服器管理員權限。", ephemeral=True)
+        await self.bot.db.db.execute("DELETE FROM pro_guilds WHERE guild_id = ?", (interaction.guild_id,))
+        try:
+            await self.bot.db.db.execute("DELETE FROM ultra_guilds WHERE guild_id = ?", (interaction.guild_id,))
+        except Exception:
+            pass
+        await self.bot.db.db.commit()
+        from utils.speed_tier import speed_tier
+        speed_tier.invalidate_guild(interaction.guild_id)
+        await interaction.response.send_message(
+            "✅ 已清除本伺服器的 Pro / Ultra 紀錄，現在已恢復為**免費版**（未填自訂 API Key 將無法使用 AI）。",
+            ephemeral=True,
+        )
 
     @app_commands.command(name="web", description="取得倉鼠勇者4.0 網頁控制中心的公開連線網址")
     async def web_url(self, interaction: discord.Interaction):
@@ -787,11 +809,14 @@ class AIHub(commands.Cog):
             return
         async with message.channel.typing():
             try:
-                text, action_embed = await handle_ai_with_actions(
+                text, action_embed, action_view = await handle_ai_with_actions(
                     self.bot.db, message.guild, message.channel, message.author, content
                 )
                 if action_embed:
-                    await message.reply(embed=action_embed, mention_author=False)
+                    if action_view:
+                        await message.reply(embed=action_embed, view=action_view, mention_author=False)
+                    else:
+                        await message.reply(embed=action_embed, mention_author=False)
                 else:
                     await message.reply(text[:1950], mention_author=False)
             except Exception as err:
