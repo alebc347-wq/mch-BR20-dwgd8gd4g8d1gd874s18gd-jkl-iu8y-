@@ -377,6 +377,10 @@ class ProBot(commands.Bot):
                 self._web_server = uvicorn.Server(uv_config)
                 self._web_task = asyncio.create_task(self._web_server.serve())
                 print(f"🌐 倉鼠勇者 4.0 網站控制中心已啟動：http://{WEB_HOST}:{WEB_PORT}")
+                # 若在無公網 Port 的免費雲端主機上，自動建立公網 HTTPS 隧道
+                from utils.web_tunnel import start_public_tunnel
+                self.public_web_url = ""
+                self._tunnel_task = asyncio.create_task(start_public_tunnel(self, WEB_PORT))
             except Exception as e:
                 print(f"⚠️ 內建網站啟動失敗（不影響機器人運作）：{e}")
         

@@ -13,7 +13,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from config import BOT_VERSION, Colors
+from config import BOT_VERSION, Colors, WEB_BASE_URL
+from utils.ai_actions import handle_ai_with_actions
 from utils.ai_engine import (
     AIBYOKRequiredError,
     AIError,
@@ -679,26 +680,46 @@ class AIHub(commands.Cog):
             ephemeral=True,
         )
 
-    @app_commands.command(name="ai_ask", description="直接向倉鼠勇者 4.0 AI 提問")
-    @app_commands.describe(prompt="你想問的問題或指令")
+    @app_commands.command(name="ai_ask", description="向倉鼠勇者 4.0 (clb 2) 提問，或直接用自然語言請 AI 管理伺服器")
+    @app_commands.describe(prompt="你想問的問題，或管理指令（例如：幫我建立文字頻道 聊天區）")
     async def ai_ask(self, interaction: discord.Interaction, prompt: str):
         if not interaction.guild:
             return await interaction.response.send_message("❌ 請在伺服器內使用此指令。", ephemeral=True)
         await interaction.response.defer()
         try:
-            res = await ai_engine.complete(self.bot.db, interaction.guild_id, prompt)
-            embed = discord.Embed(
-                title="🐹 倉鼠勇者 4.0 AI",
-                description=res.text[:4000],
-                color=Colors.PRO if res.used_official_key else Colors.SUCCESS,
+            text, action_embed = await handle_ai_with_actions(
+                self.bot.db, interaction.guild, interaction.channel, interaction.user, prompt
             )
-            footer = f"{PROVIDER_LABELS.get(res.provider, res.provider)} • {res.model}"
-            if res.quota:
-                footer += f" • 本月剩餘 {res.quota.requests_remaining}/{res.quota.request_limit} 次"
-            embed.set_footer(text=footer)
+            if action_embed:
+                await interaction.followup.send(embed=action_embed)
+                return
+            embed = discord.Embed(
+                title="🐹 倉鼠勇者 4.0 (clb 2)",
+                description=text[:4000],
+                color=Colors.PRO,
+            )
+            embed.set_footer(text="模型：clb 2 • 創作者：一塊鼠餅 (youtube.com/@CalebYT-t1g)")
             await interaction.followup.send(embed=embed)
         except Exception as err:
             await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+    @app_commands.command(name="web", description="取得倉鼠勇者 4.0 網頁控制中心的公開連線網址")
+    async def web_url(self, interaction: discord.Interaction):
+        url = getattr(self.bot, "public_web_url", "") or WEB_BASE_URL
+        embed = discord.Embed(
+            title="🌐 倉鼠勇者 4.0 網頁控制中心",
+            description=(
+                f"目前公開網址：{url}\n\n"
+                "點下方按鈕即可用 Discord 帳號登入，線上調用 AI、發送公告、管理額度或啟用 Pro 方案。\n"
+                "（如果主機剛啟動，公網隧道約需 5~10 秒建立，稍後再輸入一次 `/web` 即可看到公開 HTTPS 網址）"
+            ),
+            color=Colors.PRIMARY,
+        )
+        embed.set_footer(text="模型：clb 2 • 創作者：一塊鼠餅 (youtube.com/@CalebYT-t1g)")
+        view = discord.ui.View()
+        if url.startswith(("http://", "https://")):
+            view.add_item(discord.ui.Button(label="開啟網頁控制中心", url=url, emoji="🌐"))
+        await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @app_commands.command(name="ai_mod", description="開啟 AI 管理助手與基礎管理選單 UI")
     async def ai_mod(self, interaction: discord.Interaction):
@@ -735,7 +756,7 @@ class AIHub(commands.Cog):
 
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message):
-        """在伺服器內直接 @提及機器人即可跟 AI 對話（同樣受 Pro 額度 / BYOK 控管）"""
+        """在伺服器內直接 @提及機器人即可跟 AI 對話或用自然語言管理伺服器"""
         if message.author.bot or not message.guild or not self.bot.user:
             return
         if self.bot.user not in message.mentions:
@@ -745,8 +766,13 @@ class AIHub(commands.Cog):
             return
         async with message.channel.typing():
             try:
-                res = await ai_engine.complete(self.bot.db, message.guild.id, content, max_tokens=550)
-                await message.reply(res.text[:1950], mention_author=False)
+                text, action_embed = await handle_ai_with_actions(
+                    self.bot.db, message.guild, message.channel, message.author, content
+                )
+                if action_embed:
+                    await message.reply(embed=action_embed, mention_author=False)
+                else:
+                    await message.reply(text[:1950], mention_author=False)
             except Exception as err:
                 await message.reply(embed=build_ai_error_embed(err), mention_author=False)
 
