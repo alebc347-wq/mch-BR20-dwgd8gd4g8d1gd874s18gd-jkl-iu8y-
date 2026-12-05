@@ -340,6 +340,7 @@ class ProBot(commands.Bot):
         # 倉鼠勇者4.0 雲端輕量核心模組（已移除舊版冗餘與高耗能模組，降低記憶體與 CPU 佔用）
         cog_files = [
             "cogs.ai_hub",
+            "cogs.ticket_system",
             "cogs.general",
             "cogs.moderation",
             "cogs.auto_mod",

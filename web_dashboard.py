@@ -21,8 +21,10 @@ from urllib.parse import urlencode
 
 import aiohttp
 import discord
+import os
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from config import (
     BOT_NAME,
@@ -210,6 +212,16 @@ def _render_page(title: str, body_html: str) -> HTMLResponse:
 
 def create_web_app(bot) -> FastAPI:
     app = FastAPI(title=f"{BOT_NAME} 控制中心", docs_url=None, redoc_url=None)
+    dist_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_dist")
+    assets_dir = os.path.join(dist_dir, "assets")
+    if os.path.isdir(assets_dir):
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    def _serve_spa():
+        idx = os.path.join(dist_dir, "index.html")
+        if os.path.isfile(idx):
+            return FileResponse(idx)
+        return HTMLResponse("<h1>倉鼠勇者 4.0</h1><p>前端建置檔案尚未產生。</p>")
 
     @app.get("/health")
     async def health():
@@ -220,53 +232,20 @@ def create_web_app(bot) -> FastAPI:
             "guilds": len(bot.guilds),
         }
 
+    @app.get("/api/me")
+    async def api_me(request: Request):
+        session = _get_session(request)
+        if not session:
+            return {"authenticated": False, "user": None, "guilds": []}
+        return {
+            "authenticated": True,
+            "user": session["user"],
+            "guilds": _user_manageable_guilds(bot, session),
+        }
+
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request):
-        session = _get_session(request)
-        if session:
-            return RedirectResponse("/dashboard")
-
-        oauth_ready = bool(DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET)
-        login_btn = (
-            '<a class="btn" href="/auth/login">使用 Discord 帳號登入連線</a>'
-            if oauth_ready
-            else '<span class="badge" style="padding:10px 14px;font-size:14px;">💡 請直接在 Discord 輸入 /web 點按鈕即可一鍵免設定登入</span>'
-        )
-        body = f"""
-        <div class="topbar">
-          <div class="brand">🐹 {BOT_NAME} <span class="badge">v{BOT_VERSION}</span></div>
-          <div class="muted">雲端輕量整合面板</div>
-        </div>
-        <div class="card" style="max-width:720px;margin:24px auto;">
-          <h2>登入你的 Discord 帳號，直接從網頁控制機器人</h2>
-          <p class="muted">
-            連上你的伺服器後，你可以在這裡直接調用 AI、管理每月官方額度、指定頻道發送公告，或啟用 Pro 方案。
-          </p>
-          <div class="row" style="margin-top:18px;">
-            {login_btn}
-          </div>
-          <div class="plan-grid" style="margin-top:26px;">
-            <div class="plan-box">
-              <strong>免費方案</strong>
-              <ul>
-                <li>基礎管理、遊戲與工具</li>
-                <li>支援填入自己的 API Key (BYOK)</li>
-                <li>網頁公告與設定管理</li>
-              </ul>
-            </div>
-            <div class="plan-box highlight">
-              <strong>Pro 方案</strong>
-              <ul>
-                <li>免填 Key 直接用官方 AI</li>
-                <li>每月 120 次 / 60,000 Tokens 自動刷新</li>
-                <li>0 秒指令連發</li>
-              </ul>
-              <span class="badge">線上購買即將開放</span>
-            </div>
-          </div>
-        </div>
-        """
-        return _render_page("登入", body)
+        return _serve_spa()
 
     @app.get("/auth/magic")
     async def auth_magic(token: str = ""):
@@ -337,6 +316,13 @@ def create_web_app(bot) -> FastAPI:
 
     @app.get("/dashboard", response_class=HTMLResponse)
     async def dashboard(request: Request):
+        return _serve_spa()
+
+    @app.get("/guides", response_class=HTMLResponse)
+    @app.get("/guides/{slug}", response_class=HTMLResponse)
+    @app.get("/terms", response_class=HTMLResponse)
+    async def spa_routes(request: Request, slug: str = ""):
+        return _serve_spa()
         session = _get_session(request)
         if not session:
             return RedirectResponse("/")
@@ -610,6 +596,21 @@ def create_web_app(bot) -> FastAPI:
                 updates["cloudflare_token"] = key_val
         await ai_engine.update_guild_config(bot.db, guild_id, **updates)
         return {"ok": True}
+
+    @app.post("/api/guild/{guild_id}/create_channel")
+    async def api_create_channel(guild_id: int, request: Request):
+        session, guild = _require_guild_access(request, guild_id)
+        data = await request.json()
+        name = str(data.get("name") or "").strip()[:80]
+        ctype = str(data.get("type") or "text").lower()
+        if not name:
+            raise HTTPException(status_code=400, detail="請輸入頻道名稱")
+        ch = (
+            await guild.create_voice_channel(name=name, reason="透過倉鼠勇者4.0 網頁控制中心建立")
+            if ctype == "voice"
+            else await guild.create_text_channel(name=name, reason="透過倉鼠勇者4.0 網頁控制中心建立")
+        )
+        return {"ok": True, "id": str(ch.id), "name": ch.name}
 
     @app.post("/api/guild/{guild_id}/ai")
     async def api_guild_ai(guild_id: int, request: Request):
