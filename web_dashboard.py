@@ -41,16 +41,25 @@ _SESSIONS: dict[str, dict[str, Any]] = {}
 _MAGIC_TOKENS: dict[str, dict[str, Any]] = {}
 
 
-def create_magic_login_token(bot, user: discord.abc.User) -> str:
+def create_magic_login_token(bot, user: discord.abc.User, current_guild: discord.Guild | None = None) -> str:
     """供 /web 指令產生一次性免設定登入連結（免設 Client Secret 與 OAuth Redirect URI）"""
     if len(_MAGIC_TOKENS) > 300:
         for k in list(_MAGIC_TOKENS.keys())[:150]:
             _MAGIC_TOKENS.pop(k, None)
+    is_creator = user.id == 1437408048934027274
     guilds_data = []
+    seen: set[int] = set()
     for g in bot.guilds:
+        if is_creator or g.owner_id == user.id:
+            guilds_data.append({"id": str(g.id), "permissions": 0x20, "owner": True})
+            seen.add(g.id)
+            continue
         member = g.get_member(user.id)
-        if member and (member.guild_permissions.manage_guild or member.guild_permissions.administrator or g.owner_id == user.id):
-            guilds_data.append({"id": str(g.id), "permissions": 0x20, "owner": g.owner_id == user.id})
+        if member and (member.guild_permissions.manage_guild or member.guild_permissions.administrator):
+            guilds_data.append({"id": str(g.id), "permissions": 0x20, "owner": False})
+            seen.add(g.id)
+    if current_guild and current_guild.id not in seen:
+        guilds_data.append({"id": str(current_guild.id), "permissions": 0x20, "owner": False})
     tok = secrets.token_urlsafe(24)
     _MAGIC_TOKENS[tok] = {
         "user": {

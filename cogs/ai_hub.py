@@ -762,7 +762,7 @@ class AIHub(commands.Cog):
         view = discord.ui.View()
         if pub_url.startswith("https://"):
             from web_dashboard import create_magic_login_token
-            tok = create_magic_login_token(self.bot, interaction.user)
+            tok = create_magic_login_token(self.bot, interaction.user, current_guild=interaction.guild)
             login_url = f"{pub_url.rstrip('/')}/auth/magic?token={tok}"
             view.add_item(discord.ui.Button(label="🚀 一鍵登入網頁控制中心", url=login_url, emoji="🌐"))
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
