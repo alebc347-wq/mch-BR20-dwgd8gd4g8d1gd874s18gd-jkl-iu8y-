@@ -36,8 +36,31 @@ from config import (
 from utils.ai_engine import DEFAULT_MODELS, PROVIDER_LABELS, ai_engine
 from utils.speed_tier import speed_tier
 
-# 極輕量記憶體 Session 儲存（避免寫入磁碟、節省雲端 I/O）
+# 極輕量記憶體 Session 與一次性免設定登入 Token 儲存
 _SESSIONS: dict[str, dict[str, Any]] = {}
+_MAGIC_TOKENS: dict[str, dict[str, Any]] = {}
+
+
+def create_magic_login_token(bot, user: discord.abc.User) -> str:
+    """供 /web 指令產生一次性免設定登入連結（免設 Client Secret 與 OAuth Redirect URI）"""
+    if len(_MAGIC_TOKENS) > 300:
+        for k in list(_MAGIC_TOKENS.keys())[:150]:
+            _MAGIC_TOKENS.pop(k, None)
+    guilds_data = []
+    for g in bot.guilds:
+        member = g.get_member(user.id)
+        if member and (member.guild_permissions.manage_guild or member.guild_permissions.administrator or g.owner_id == user.id):
+            guilds_data.append({"id": str(g.id), "permissions": 0x20, "owner": g.owner_id == user.id})
+    tok = secrets.token_urlsafe(24)
+    _MAGIC_TOKENS[tok] = {
+        "user": {
+            "id": str(user.id),
+            "username": user.name,
+            "global_name": getattr(user, "global_name", None) or user.display_name,
+        },
+        "guilds": guilds_data,
+    }
+    return tok
 
 
 def _get_session(request: Request) -> dict[str, Any] | None:
@@ -198,7 +221,7 @@ def create_web_app(bot) -> FastAPI:
         login_btn = (
             '<a class="btn" href="/auth/login">使用 Discord 帳號登入連線</a>'
             if oauth_ready
-            else '<span class="btn btn-disabled">請先於 .env 設定 DISCORD_CLIENT_ID 與 DISCORD_CLIENT_SECRET</span>'
+            else '<span class="badge" style="padding:10px 14px;font-size:14px;">💡 請直接在 Discord 輸入 /web 點按鈕即可一鍵免設定登入</span>'
         )
         body = f"""
         <div class="topbar">
@@ -235,6 +258,16 @@ def create_web_app(bot) -> FastAPI:
         </div>
         """
         return _render_page("登入", body)
+
+    @app.get("/auth/magic")
+    async def auth_magic(token: str = ""):
+        payload = _MAGIC_TOKENS.pop(token, None)
+        if not payload:
+            return RedirectResponse("/")
+        sid = _create_session(payload)
+        resp = RedirectResponse("/dashboard")
+        resp.set_cookie("hh_session", sid, httponly=True, samesite="lax", max_age=86400)
+        return resp
 
     @app.get("/auth/login")
     async def auth_login():

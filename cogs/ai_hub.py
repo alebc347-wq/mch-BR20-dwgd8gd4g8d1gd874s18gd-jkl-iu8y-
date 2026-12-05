@@ -761,7 +761,10 @@ class AIHub(commands.Cog):
         embed.set_footer(text="模型：clb 2 • 創作者：一塊鼠餅 (youtube.com/@CalebYT-t1g)")
         view = discord.ui.View()
         if pub_url.startswith("https://"):
-            view.add_item(discord.ui.Button(label="開啟網頁控制中心", url=pub_url, emoji="🌐"))
+            from web_dashboard import create_magic_login_token
+            tok = create_magic_login_token(self.bot, interaction.user)
+            login_url = f"{pub_url.rstrip('/')}/auth/magic?token={tok}"
+            view.add_item(discord.ui.Button(label="🚀 一鍵登入網頁控制中心", url=login_url, emoji="🌐"))
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @app_commands.command(name="ai_mod", description="開啟 AI 管理助手與基礎管理選單 UI")
