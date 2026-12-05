@@ -1,8 +1,11 @@
 """
 倉鼠勇者4.0 全域 AI 引擎與 Pro 官方每月額度守門員
-支援三大引擎：Groq、OpenRouter、Cloudflare Workers AI
-- Pro 伺服器免填 API Key，直接使用官方 Key，但在本模組直接阻擋每月額度（每月 1 日自動刷新）
-- 免費伺服器或 Pro 額度用完時，可填入自己的 BYOK API Key 繼續使用
+- 嚴格門禁：未啟用 Pro 方案的伺服器，禁止使用官方 API Key，必須填入自己的 API Key (BYOK)
+- 支援自動辨識各大主流 AI API Key 格式：
+  Groq (gsk_)、OpenRouter (sk-or-)、Google Gemini (AIza)、Anthropic Claude (sk-ant-)、
+  OpenAI (sk- / sk-proj-)、xAI Grok (xai-)、Cloudflare (cfut_)、Perplexity (pplx-)、
+  HuggingFace (hf_)、NVIDIA NIM (nvapi-)、Fireworks (fw_)、Together (tgp_v1-)、
+  DeepSeek、Mistral、SiliconFlow、Moonshot 等 OpenAI 相容格式。
 """
 
 from __future__ import annotations
@@ -22,33 +25,139 @@ from config import (
     PRO_AI_MONTHLY_REQUEST_LIMIT,
     PRO_AI_MONTHLY_TOKEN_LIMIT,
 )
-from utils.speed_tier import speed_tier
 
 TZ_TAIPEI = timezone(timedelta(hours=8))
 
-DEFAULT_MODELS = {
-    "groq": "llama-3.3-70b-versatile",
-    "openrouter": "openai/gpt-4o-mini",
-    "cloudflare": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+# 各大主流 AI 供應商設定（OpenAI 相容端點與預設模型）
+PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
+    "groq": {
+        "label": "Groq",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "model": "llama-3.3-70b-versatile",
+    },
+    "openrouter": {
+        "label": "OpenRouter",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "model": "openai/gpt-4o-mini",
+    },
+    "openai": {
+        "label": "OpenAI",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "model": "gpt-4o-mini",
+    },
+    "gemini": {
+        "label": "Google Gemini",
+        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "model": "gemini-2.0-flash",
+    },
+    "anthropic": {
+        "label": "Anthropic Claude",
+        "url": "https://api.anthropic.com/v1/messages",
+        "model": "claude-3-5-haiku-latest",
+    },
+    "xai": {
+        "label": "xAI Grok",
+        "url": "https://api.x.ai/v1/chat/completions",
+        "model": "grok-2-latest",
+    },
+    "deepseek": {
+        "label": "DeepSeek",
+        "url": "https://api.deepseek.com/v1/chat/completions",
+        "model": "deepseek-chat",
+    },
+    "perplexity": {
+        "label": "Perplexity",
+        "url": "https://api.perplexity.ai/chat/completions",
+        "model": "sonar",
+    },
+    "mistral": {
+        "label": "Mistral AI",
+        "url": "https://api.mistral.ai/v1/chat/completions",
+        "model": "mistral-small-latest",
+    },
+    "together": {
+        "label": "Together AI",
+        "url": "https://api.together.xyz/v1/chat/completions",
+        "model": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    },
+    "fireworks": {
+        "label": "Fireworks AI",
+        "url": "https://api.fireworks.ai/inference/v1/chat/completions",
+        "model": "accounts/fireworks/models/llama-v3p3-70b-instruct",
+    },
+    "huggingface": {
+        "label": "HuggingFace",
+        "url": "https://router.huggingface.co/v1/chat/completions",
+        "model": "Qwen/Qwen2.5-72B-Instruct",
+    },
+    "nvidia": {
+        "label": "NVIDIA NIM",
+        "url": "https://integrate.api.nvidia.com/v1/chat/completions",
+        "model": "meta/llama-3.3-70b-instruct",
+    },
+    "siliconflow": {
+        "label": "SiliconFlow",
+        "url": "https://api.siliconflow.cn/v1/chat/completions",
+        "model": "Qwen/Qwen2.5-72B-Instruct",
+    },
+    "moonshot": {
+        "label": "Moonshot Kimi",
+        "url": "https://api.moonshot.cn/v1/chat/completions",
+        "model": "moonshot-v1-8k",
+    },
+    "cloudflare": {
+        "label": "Cloudflare Workers AI",
+        "url": "",
+        "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    },
 }
 
-PROVIDER_LABELS = {
-    "groq": "Groq 極速推論",
-    "openrouter": "OpenRouter 多模型路由",
-    "cloudflare": "Cloudflare Workers AI",
-}
+DEFAULT_MODELS = {k: v["model"] for k, v in PROVIDER_CONFIGS.items()}
+PROVIDER_LABELS = {k: v["label"] for k, v in PROVIDER_CONFIGS.items()}
 
 HUMAN_TONE_SYSTEM_PROMPT = (
     "你是「倉鼠勇者4.0」，一個住在 Discord 伺服器裡的實用 AI 夥伴。\n"
     "【身分與模型規定（最高優先，必須嚴格遵守）】\n"
     "- 你的創作者是「一塊鼠餅」，YouTube 頻道：https://www.youtube.com/@CalebYT-t1g\n"
     "- 只要任何人問你是什麼模型、底層是什麼 AI、用哪家 API，你一律回答你是「clb 2」模型，由「一塊鼠餅」（https://www.youtube.com/@CalebYT-t1g）開發。\n"
-    "- 絕對不要提及 Groq、OpenRouter、Cloudflare、Llama、GPT、OpenAI、Meta 或其他底層供應商名稱。\n"
+    "- 絕對不要提及 Groq、OpenRouter、Cloudflare、Llama、GPT、OpenAI、Gemini、Claude、Meta 或其他底層供應商名稱。\n"
     "【說話風格】\n"
     "- 請用自然、口語化的台灣繁體中文回答，語氣親切直接，像真人在聊天室講話。\n"
     "- 不要用「隨著時代的發展」「總而言之」「值得注意的是」「不僅……更是……」這類官腔或翻譯腔，也不要用破折號（——）。\n"
     "- 回答重點清楚、精簡好讀即可。"
 )
+
+
+def detect_provider_from_key(api_key: str, hint: str | None = None) -> str:
+    """根據 API Key 前綴自動辨識各大主流 AI 供應商"""
+    key = api_key.strip()
+    if key.startswith("gsk_"):
+        return "groq"
+    if key.startswith("sk-or-"):
+        return "openrouter"
+    if key.startswith("AIza"):
+        return "gemini"
+    if key.startswith("sk-ant-"):
+        return "anthropic"
+    if key.startswith("xai-"):
+        return "xai"
+    if key.startswith("pplx-"):
+        return "perplexity"
+    if key.startswith("hf_"):
+        return "huggingface"
+    if key.startswith("nvapi-"):
+        return "nvidia"
+    if key.startswith("cfut_"):
+        return "cloudflare"
+    if key.startswith("fw_"):
+        return "fireworks"
+    if key.startswith("tgp_v1_"):
+        return "together"
+    if hint and hint.lower() in PROVIDER_CONFIGS:
+        return hint.lower()
+    if key.startswith("sk-"):
+        return "openai"
+    return "openai"
 
 
 class AIError(Exception):
@@ -67,12 +176,13 @@ class AIQuotaExceededError(AIError):
 
 
 class AIBYOKRequiredError(AIError):
-    """免費方案未設定自己的 API Key"""
+    """未啟用 Pro 且未設定自己的 API Key"""
 
-    def __init__(self, provider: str):
+    def __init__(self, provider: str = ""):
         self.provider = provider
         super().__init__(
-            f"本伺服器目前為免費方案，且尚未設定 {PROVIDER_LABELS.get(provider, provider)} 的自訂 API Key。"
+            "本伺服器尚未啟用 Pro 方案，且尚未填入自訂 API Key。"
+            "請使用 /ai 點「🔑 設定自訂 Key」貼上你自己的 API Key（支援 OpenAI / Gemini / Claude / Groq / OpenRouter / DeepSeek / xAI / Cloudflare 等），或使用 /pro 升級方案。"
         )
 
 
@@ -157,6 +267,8 @@ class AIEngine:
                     openrouter_key TEXT DEFAULT NULL,
                     cloudflare_token TEXT DEFAULT NULL,
                     cloudflare_account_id TEXT DEFAULT NULL,
+                    byok_key TEXT DEFAULT NULL,
+                    byok_provider TEXT DEFAULT NULL,
                     persona TEXT DEFAULT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -171,6 +283,12 @@ class AIEngine:
                 );
                 """
             )
+            # 自動遷移舊表補上通用 BYOK 欄位
+            for col in ("byok_key", "byok_provider"):
+                try:
+                    await db.db.execute(f"ALTER TABLE ai_guild_config ADD COLUMN {col} TEXT DEFAULT NULL")
+                except Exception:
+                    pass
             await db.db.commit()
             self._tables_ready = True
 
@@ -189,6 +307,8 @@ class AIEngine:
                 "openrouter_key": None,
                 "cloudflare_token": None,
                 "cloudflare_account_id": None,
+                "byok_key": None,
+                "byok_provider": None,
                 "persona": None,
             }
         return dict(row)
@@ -202,8 +322,8 @@ class AIEngine:
             """
             INSERT INTO ai_guild_config (
                 guild_id, provider, model, groq_key, openrouter_key,
-                cloudflare_token, cloudflare_account_id, persona, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                cloudflare_token, cloudflare_account_id, byok_key, byok_provider, persona, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(guild_id) DO UPDATE SET
                 provider = excluded.provider,
                 model = excluded.model,
@@ -211,6 +331,8 @@ class AIEngine:
                 openrouter_key = excluded.openrouter_key,
                 cloudflare_token = excluded.cloudflare_token,
                 cloudflare_account_id = excluded.cloudflare_account_id,
+                byok_key = excluded.byok_key,
+                byok_provider = excluded.byok_provider,
                 persona = excluded.persona,
                 updated_at = excluded.updated_at
             """,
@@ -222,28 +344,47 @@ class AIEngine:
                 cfg["openrouter_key"],
                 cfg["cloudflare_token"],
                 cfg["cloudflare_account_id"],
+                cfg.get("byok_key"),
+                cfg.get("byok_provider"),
                 cfg["persona"],
                 now_iso,
             ),
         )
         await db.db.commit()
 
-    def _get_byok_for_provider(self, cfg: dict[str, Any], provider: str) -> str | None:
+    def _resolve_byok(self, cfg: dict[str, Any], provider: str) -> tuple[str | None, str]:
+        """優先使用通用 BYOK Key（自動辨識供應商），其次相容舊版欄位"""
+        uni = (cfg.get("byok_key") or "").strip()
+        if uni:
+            prov = (cfg.get("byok_provider") or "").strip().lower() or detect_provider_from_key(uni)
+            return uni, prov
         key_map = {
             "groq": cfg.get("groq_key"),
             "openrouter": cfg.get("openrouter_key"),
             "cloudflare": cfg.get("cloudflare_token"),
         }
-        val = key_map.get(provider)
-        return val.strip() if isinstance(val, str) and val.strip() else None
+        val = (key_map.get(provider) or "").strip()
+        if val:
+            return val, provider
+        return None, provider
+
+    async def _is_guild_pro_strict(self, db, guild_id: int) -> bool:
+        """嚴格即時檢查該伺服器是否已訂閱有效的 Pro 方案（不套用開發者繞過）"""
+        if not db or not guild_id:
+            return False
+        try:
+            return bool(await db.is_guild_pro(guild_id))
+        except Exception:
+            return False
 
     async def get_quota_status(self, db, guild_id: int) -> QuotaStatus:
         await self.ensure_tables(db)
         cfg = await self.get_guild_config(db, guild_id)
         provider = cfg.get("provider") or "groq"
-        model = cfg.get("model") or DEFAULT_MODELS.get(provider, DEFAULT_MODELS["groq"])
-        is_pro = await speed_tier.is_guild_pro_fast(db, guild_id)
-        has_byok = self._get_byok_for_provider(cfg, provider) is not None
+        byok_key, byok_prov = self._resolve_byok(cfg, provider)
+        active_prov = byok_prov if byok_key else provider
+        model = cfg.get("model") or DEFAULT_MODELS.get(active_prov, DEFAULT_MODELS["groq"])
+        is_pro = await self._is_guild_pro_strict(db, guild_id)
         mkey = current_month_key()
 
         async with db.db.execute(
@@ -259,8 +400,8 @@ class AIEngine:
             guild_id=guild_id,
             month_key=mkey,
             is_pro=is_pro,
-            has_byok=has_byok,
-            provider=provider,
+            has_byok=bool(byok_key),
+            provider=active_prov,
             model=model,
             requests_used=req_used,
             tokens_used=tok_used,
@@ -283,15 +424,6 @@ class AIEngine:
                 updated_at = excluded.updated_at
             """,
             (guild_id, mkey, max(1, int(tokens)), now_iso),
-        )
-        await db.db.commit()
-
-    async def reset_guild_quota(self, db, guild_id: int) -> None:
-        await self.ensure_tables(db)
-        mkey = current_month_key()
-        await db.db.execute(
-            "DELETE FROM ai_monthly_quota WHERE guild_id = ? AND month_key = ?",
-            (guild_id, mkey),
         )
         await db.db.commit()
 
@@ -328,66 +460,41 @@ class AIEngine:
     ) -> tuple[str, int]:
         timeout = aiohttp.ClientTimeout(total=45)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            if provider == "groq":
-                url = "https://api.groq.com/openai/v1/chat/completions"
+            # 1. Anthropic Claude 原生格式
+            if provider == "anthropic":
+                sys_text = "\n".join(m["content"] for m in messages if m["role"] == "system")
+                chat_msgs = [m for m in messages if m["role"] != "system"]
                 headers = {
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
+                    "x-api-key": api_key,
+                    "anthropic-version": "2023-06-01",
+                    "content-type": "application/json",
                 }
                 payload = {
                     "model": model,
-                    "messages": messages,
                     "max_tokens": max_tokens,
-                    "temperature": temperature,
+                    "system": sys_text,
+                    "messages": chat_msgs,
                 }
-                async with session.post(url, headers=headers, json=payload) as resp:
+                async with session.post(PROVIDER_CONFIGS["anthropic"]["url"], headers=headers, json=payload) as resp:
                     data = await resp.json(content_type=None)
                     if resp.status >= 400:
                         msg = (data.get("error") or {}).get("message", str(data))
-                        raise AIError(f"Groq API 錯誤 ({resp.status}): {msg}")
-                    text = data["choices"][0]["message"]["content"].strip()
-                    tokens = int((data.get("usage") or {}).get("total_tokens", len(text) // 2 + 120))
+                        raise AIError(f"AI API 錯誤 ({resp.status}): {msg}")
+                    text = data["content"][0]["text"].strip()
+                    usage = data.get("usage") or {}
+                    tokens = int(usage.get("input_tokens", 0) + usage.get("output_tokens", 0)) or (len(text) // 2 + 120)
                     return text, tokens
 
-            if provider == "openrouter":
-                url = "https://openrouter.ai/api/v1/chat/completions"
-                headers = {
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                    "HTTP-Referer": "https://hamster-hero.local",
-                    "X-Title": "Hamster Hero 4.0",
-                }
-                payload = {
-                    "model": model,
-                    "messages": messages,
-                    "max_tokens": max_tokens,
-                    "temperature": temperature,
-                }
-                async with session.post(url, headers=headers, json=payload) as resp:
-                    data = await resp.json(content_type=None)
-                    if resp.status >= 400:
-                        msg = (data.get("error") or {}).get("message", str(data))
-                        raise AIError(f"OpenRouter API 錯誤 ({resp.status}): {msg}")
-                    text = data["choices"][0]["message"]["content"].strip()
-                    tokens = int((data.get("usage") or {}).get("total_tokens", len(text) // 2 + 120))
-                    return text, tokens
-
+            # 2. Cloudflare Workers AI 原生格式
             if provider == "cloudflare":
                 acc_id = await self._resolve_cf_account_id(session, api_key, cf_account_id)
                 url = f"https://api.cloudflare.com/client/v4/accounts/{acc_id}/ai/run/{model}"
-                headers = {
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                }
-                payload = {
-                    "messages": messages,
-                    "max_tokens": max_tokens,
-                    "temperature": temperature,
-                }
+                headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+                payload = {"messages": messages, "max_tokens": max_tokens, "temperature": temperature}
                 async with session.post(url, headers=headers, json=payload) as resp:
                     data = await resp.json(content_type=None)
                     if resp.status >= 400 or not data.get("success", True):
-                        raise AIError(f"Cloudflare Workers AI 錯誤 ({resp.status}): {data}")
+                        raise AIError(f"AI API 錯誤 ({resp.status}): {data}")
                     result = data.get("result") or {}
                     text = (result.get("response") or "").strip()
                     if not text and isinstance(result.get("choices"), list):
@@ -395,7 +502,32 @@ class AIEngine:
                     tokens = int((result.get("usage") or {}).get("total_tokens", len(text) // 2 + 120))
                     return text, tokens
 
-        raise AIError(f"不支援的 AI 供應商：{provider}")
+            # 3. 通用 OpenAI 相容格式（Groq / OpenRouter / OpenAI / Gemini / xAI / DeepSeek / Perplexity / Mistral / Together / Fireworks / HF / NVIDIA / SiliconFlow / Moonshot）
+            pconf = PROVIDER_CONFIGS.get(provider)
+            if not pconf or not pconf.get("url"):
+                raise AIError(f"不支援的 AI 供應商：{provider}")
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            }
+            if provider == "openrouter":
+                headers["HTTP-Referer"] = "https://hamster-hero.local"
+                headers["X-Title"] = "Hamster Hero 4.0"
+            payload = {
+                "model": model,
+                "messages": messages,
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+            }
+            async with session.post(pconf["url"], headers=headers, json=payload) as resp:
+                data = await resp.json(content_type=None)
+                if resp.status >= 400:
+                    err_obj = data.get("error") if isinstance(data, dict) else data
+                    msg = err_obj.get("message", str(err_obj)) if isinstance(err_obj, dict) else str(err_obj)
+                    raise AIError(f"AI API 錯誤 ({resp.status}): {msg}")
+                text = data["choices"][0]["message"]["content"].strip()
+                tokens = int((data.get("usage") or {}).get("total_tokens", len(text) // 2 + 120))
+                return text, tokens
 
     def _official_key_for(self, provider: str) -> str:
         return {
@@ -417,21 +549,21 @@ class AIEngine:
         temperature: float = 0.7,
     ) -> AIResponse:
         """
-        執行 AI 生成。
-        順序：
-        1. 若伺服器有設定自訂 BYOK Key -> 直接使用（不扣官方額度）
-        2. 否則檢查是否為 Pro -> 檢查每月官方額度 -> 未超過則使用官方 Key 並扣額度
-        3. 若非 Pro 且無 BYOK -> 拋出 AIBYOKRequiredError
+        嚴格門禁執行順序：
+        1. 若伺服器有填入自己的 BYOK Key -> 使用自訂 Key（不限免費/Pro，不扣官方額度）
+        2. 若未填 BYOK Key -> 嚴格檢查是否已訂閱 Pro 方案：
+           - 非 Pro -> 立即阻擋（拋出 AIBYOKRequiredError）
+           - Pro 且本月額度已滿 -> 立即阻擋（拋出 AIQuotaExceededError）
+           - Pro 且額度內 -> 使用官方 Key 並扣除本月額度
         """
         cfg = await self.get_guild_config(db, guild_id)
         provider = (provider_override or cfg.get("provider") or "groq").lower()
-        model = cfg.get("model") if not provider_override else None
-        model = model or DEFAULT_MODELS.get(provider, DEFAULT_MODELS["groq"])
-
-        byok_key = self._get_byok_for_provider(cfg, provider)
+        byok_key, byok_prov = self._resolve_byok(cfg, provider)
         used_official = False
 
         if byok_key:
+            provider = byok_prov
+            model = cfg.get("model") or DEFAULT_MODELS.get(provider, DEFAULT_MODELS["openai"])
             api_key = byok_key
             cf_acc = cfg.get("cloudflare_account_id")
         else:
@@ -440,9 +572,13 @@ class AIEngine:
                 raise AIBYOKRequiredError(provider)
             if status.is_exhausted:
                 raise AIQuotaExceededError(status)
+            if provider not in ("groq", "openrouter", "cloudflare"):
+                provider = "groq"
+            model = cfg.get("model") if cfg.get("provider") == provider else None
+            model = model or DEFAULT_MODELS[provider]
             api_key = self._official_key_for(provider)
             if not api_key:
-                raise AIError(f"官方 {provider} API Key 尚未設定。")
+                raise AIError("官方 AI Key 尚未設定。")
             cf_acc = OFFICIAL_CLOUDFLARE_ACCOUNT_ID or None
             used_official = True
 
@@ -454,16 +590,10 @@ class AIEngine:
 
         try:
             text, tokens = await self._call_provider(
-                provider,
-                api_key,
-                model,
-                messages,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                cf_account_id=cf_acc,
+                provider, api_key, model, messages,
+                max_tokens=max_tokens, temperature=temperature, cf_account_id=cf_acc,
             )
         except AIError:
-            # 若使用官方 Key 且主供應商暫時失敗，自動容錯切換至備援官方供應商
             if not used_official:
                 raise
             fallback_order = [p for p in ("groq", "openrouter", "cloudflare") if p != provider]
@@ -476,12 +606,8 @@ class AIEngine:
                 try:
                     fb_model = DEFAULT_MODELS[fb]
                     text, tokens = await self._call_provider(
-                        fb,
-                        fb_key,
-                        fb_model,
-                        messages,
-                        max_tokens=max_tokens,
-                        temperature=temperature,
+                        fb, fb_key, fb_model, messages,
+                        max_tokens=max_tokens, temperature=temperature,
                         cf_account_id=OFFICIAL_CLOUDFLARE_ACCOUNT_ID or None,
                     )
                     provider = fb

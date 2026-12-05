@@ -20,9 +20,11 @@ from utils.ai_engine import (
     AIError,
     AIQuotaExceededError,
     DEFAULT_MODELS,
+    PROVIDER_CONFIGS,
     PROVIDER_LABELS,
     QuotaStatus,
     ai_engine,
+    detect_provider_from_key,
 )
 
 
@@ -133,29 +135,28 @@ class AIAskModal(discord.ui.Modal, title="💬 向倉鼠勇者4.0 AI 提問"):
             await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
 
 
-class BYOKConfigModal(discord.ui.Modal, title="🔑 設定伺服器自訂 API Key (BYOK)"):
-    provider = discord.ui.TextInput(
-        label="供應商（groq / openrouter / cloudflare）",
-        placeholder="groq",
-        default="groq",
-        required=True,
-        max_length=20,
-    )
+class BYOKConfigModal(discord.ui.Modal, title="🔑 設定伺服器自訂 API Key (自動辨識)"):
     api_key = discord.ui.TextInput(
-        label="API Key / Token（留空代表清除自訂 Key）",
-        placeholder="貼上你的 API Key，留空則改回官方 Key（需 Pro）",
+        label="貼上任意主流 AI API Key（留空代表清除）",
+        placeholder="支援 OpenAI / Gemini / Claude / Groq / OpenRouter / xAI / DeepSeek / Cloudflare 等",
         required=False,
         max_length=250,
     )
+    provider = discord.ui.TextInput(
+        label="指定供應商（可留空，系統會自動從 Key 格式辨識）",
+        placeholder="可留空；若用 DeepSeek/Mistral/Moonshot/SiliconFlow 再手動填",
+        required=False,
+        max_length=30,
+    )
     model_name = discord.ui.TextInput(
-        label="自訂模型名稱（可留空使用預設）",
-        placeholder="例如 llama-3.3-70b-versatile 或 openai/gpt-4o-mini",
+        label="自訂模型名稱（可留空使用該供應商預設）",
+        placeholder="例如 gpt-4o-mini / gemini-2.0-flash / deepseek-chat",
         required=False,
         max_length=120,
     )
     cf_account = discord.ui.TextInput(
         label="Cloudflare Account ID（僅 Cloudflare 需要，可留空）",
-        placeholder="留空時系統會嘗試自動查詢",
+        placeholder="留空時系統會自動查詢",
         required=False,
         max_length=80,
     )
@@ -165,28 +166,39 @@ class BYOKConfigModal(discord.ui.Modal, title="🔑 設定伺服器自訂 API Ke
             return await interaction.response.send_message(
                 "❌ 需要「管理伺服器」權限才能修改 AI Key 設定。", ephemeral=True
             )
-        prov = self.provider.value.strip().lower()
-        if prov not in ("groq", "openrouter", "cloudflare"):
-            return await interaction.response.send_message(
-                "❌ 供應商僅支援 `groq`、`openrouter` 或 `cloudflare`。", ephemeral=True
-            )
 
         key_val = self.api_key.value.strip() or None
+        hint = self.provider.value.strip().lower() or None
         model_val = self.model_name.value.strip() or None
-        updates = {"provider": prov, "model": model_val}
-        if prov == "groq":
-            updates["groq_key"] = key_val
-        elif prov == "openrouter":
-            updates["openrouter_key"] = key_val
-        else:
-            updates["cloudflare_token"] = key_val
+
+        if key_val:
+            detected = detect_provider_from_key(key_val, hint=hint)
+            if hint and hint in PROVIDER_CONFIGS:
+                detected = hint
+            updates = {
+                "provider": detected,
+                "byok_key": key_val,
+                "byok_provider": detected,
+                "model": model_val or DEFAULT_MODELS.get(detected),
+            }
             if self.cf_account.value.strip():
                 updates["cloudflare_account_id"] = self.cf_account.value.strip()
+            note = f"✅ 已自動辨識為 **{PROVIDER_LABELS.get(detected, detected)}** 並儲存自訂 Key。"
+        else:
+            updates = {
+                "byok_key": None,
+                "byok_provider": None,
+                "groq_key": None,
+                "openrouter_key": None,
+                "cloudflare_token": None,
+                "model": model_val,
+            }
+            note = "✅ 已清除自訂 API Key（未訂閱 Pro 時將無法呼叫官方 AI）。"
 
         await ai_engine.update_guild_config(interaction.client.db, interaction.guild_id, **updates)
         status = await ai_engine.get_quota_status(interaction.client.db, interaction.guild_id)
         await interaction.response.send_message(
-            content="✅ 已更新伺服器 AI 設定。",
+            content=note,
             embed=build_quota_embed(interaction.guild.name, status),
             ephemeral=True,
         )
