@@ -717,20 +717,29 @@ class AIHub(commands.Cog):
 
     @app_commands.command(name="web", description="取得倉鼠勇者4.0 網頁控制中心的公開連線網址")
     async def web_url(self, interaction: discord.Interaction):
-        url = getattr(self.bot, "public_web_url", "") or WEB_BASE_URL
+        pub_url = getattr(self.bot, "public_web_url", "")
+        status_note = getattr(self.bot, "web_tunnel_status", "準備中")
+        url = pub_url or WEB_BASE_URL
+        if pub_url:
+            desc = (
+                f"🌍 公開 HTTPS 網址：{pub_url}\n"
+                f"狀態：{status_note}\n\n"
+                "點下方按鈕即可用 Discord 帳號登入，線上調用 AI、發送公告、管理額度或啟用 Pro 方案。"
+            )
+        else:
+            desc = (
+                f"⏳ 公網隧道狀態：**{status_note}**\n"
+                "首次在免費主機啟動時會自動下載 Cloudflare 隧道元件（約 10~15 秒），請稍等幾秒再輸入一次 `/web` 就會出現 `https://...trycloudflare.com` 公開網址！"
+            )
         embed = discord.Embed(
             title="🌐 倉鼠勇者4.0 網頁控制中心",
-            description=(
-                f"目前公開網址：{url}\n\n"
-                "點下方按鈕即可用 Discord 帳號登入，線上調用 AI、發送公告、管理額度或啟用 Pro 方案。\n"
-                "（如果主機剛啟動，公網隧道約需 5~10 秒建立，稍後再輸入一次 `/web` 即可看到公開 HTTPS 網址）"
-            ),
-            color=Colors.PRIMARY,
+            description=desc,
+            color=Colors.SUCCESS if pub_url else Colors.WARNING,
         )
         embed.set_footer(text="模型：clb 2 • 創作者：一塊鼠餅 (youtube.com/@CalebYT-t1g)")
         view = discord.ui.View()
-        if url.startswith(("http://", "https://")):
-            view.add_item(discord.ui.Button(label="開啟網頁控制中心", url=url, emoji="🌐"))
+        if pub_url.startswith("https://"):
+            view.add_item(discord.ui.Button(label="開啟網頁控制中心", url=pub_url, emoji="🌐"))
         await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
     @app_commands.command(name="ai_mod", description="開啟 AI 管理助手與基礎管理選單 UI")
