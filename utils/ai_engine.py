@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -22,11 +24,24 @@ from config import (
     OFFICIAL_CLOUDFLARE_API_TOKEN,
     OFFICIAL_GROQ_API_KEY,
     OFFICIAL_OPENROUTER_API_KEY,
+    OFFICIAL_SAMBANOVA_API_KEY,
     PRO_AI_MONTHLY_REQUEST_LIMIT,
     PRO_AI_MONTHLY_TOKEN_LIMIT,
 )
 
 TZ_TAIPEI = timezone(timedelta(hours=8))
+
+# 可獨立開關的 8 大 AI 功能清單 (key -> (名稱, 說明, 預設開關))
+AI_FEATURE_DEFS: dict[str, tuple[str, str, bool]] = {
+    "ai_chat": ("💬 AI 自然對話與接梗", "@提及或回覆機器人（含表情/貼圖）自動回覆", True),
+    "ai_actions": ("🛠️ AI 自然語言管理", "透過自然語言建頻道、禁言、清訊息、發公告", True),
+    "ai_vision": ("👁️ AI 看圖辨識與除錯", "附圖 @機器人 自動看圖找 Bug、翻譯或吐槽", True),
+    "ai_turtle_soup": ("🐢 AI 海龜湯主持人", "在 /ai_game 開啟互動式海龜湯推理遊戲", True),
+    "ai_ticket_helper": ("🎫 AI 客服工單助手", "開單自動初審分類，關單自動生成結案摘要", True),
+    "ai_peace_arbiter": ("⚖️ 和平委員會吵架分析", "@機器人 吵架分析（Pro++ 或 BYOK 專屬）", True),
+    "ai_scam_guard": ("🛡️ AI 詐騙話術偵測", "自動掃描含可疑連結的訊息，抓到詐騙提醒管理員", False),
+    "ai_welcome": ("🎉 AI 個人化迎新", "新成員加入時，AI 即興寫一句不重複的歡迎詞", False),
+}
 
 # 各大主流 AI 供應商設定（OpenAI 相容端點與預設模型）
 PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
@@ -34,6 +49,16 @@ PROVIDER_CONFIGS: dict[str, dict[str, str]] = {
         "label": "Groq",
         "url": "https://api.groq.com/openai/v1/chat/completions",
         "model": "llama-3.3-70b-versatile",
+    },
+    "sambanova": {
+        "label": "SambaNova Cloud",
+        "url": "https://api.sambanova.ai/v1/chat/completions",
+        "model": "Meta-Llama-3.3-70B-Instruct",
+    },
+    "cerebras": {
+        "label": "Cerebras Cloud",
+        "url": "https://api.cerebras.ai/v1/chat/completions",
+        "model": "llama-3.3-70b",
     },
     "openrouter": {
         "label": "OpenRouter",
@@ -133,6 +158,10 @@ def detect_provider_from_key(api_key: str, hint: str | None = None) -> str:
     key = api_key.strip()
     if key.startswith("gsk_"):
         return "groq"
+    if key.startswith("csk-"):
+        return "cerebras"
+    if re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", key):
+        return "sambanova"
     if key.startswith("sk-or-"):
         return "openrouter"
     if key.startswith("AIza"):
@@ -283,14 +312,54 @@ class AIEngine:
                 );
                 """
             )
-            # 自動遷移舊表補上通用 BYOK 欄位
-            for col in ("byok_key", "byok_provider"):
+            # 自動遷移舊表補上通用 BYOK 與功能開關欄位
+            for col in ("byok_key", "byok_provider", "feature_flags"):
                 try:
                     await db.db.execute(f"ALTER TABLE ai_guild_config ADD COLUMN {col} TEXT DEFAULT NULL")
                 except Exception:
                     pass
             await db.db.commit()
             self._tables_ready = True
+
+    async def get_feature_flags(self, db, guild_id: int) -> dict[str, bool]:
+        """讀取伺服器的 8 大 AI 功能開關狀態"""
+        cfg = await self.get_guild_config(db, guild_id)
+        defaults = {k: v[2] for k, v in AI_FEATURE_DEFS.items()}
+        raw = cfg.get("feature_flags")
+        if raw:
+            try:
+                saved = json.loads(raw)
+                if isinstance(saved, dict):
+                    for k, val in saved.items():
+                        if k in defaults:
+                            defaults[k] = bool(val)
+            except Exception:
+                pass
+        return defaults
+
+    async def is_feature_enabled(self, db, guild_id: int, feature_key: str) -> bool:
+        flags = await self.get_feature_flags(db, guild_id)
+        return flags.get(feature_key, True)
+
+    async def toggle_feature(self, db, guild_id: int, feature_key: str) -> bool:
+        flags = await self.get_feature_flags(db, guild_id)
+        new_val = not flags.get(feature_key, True)
+        flags[feature_key] = new_val
+        await self.ensure_tables(db)
+        await self.get_guild_config(db, guild_id)
+        now_iso = datetime.now(timezone.utc).isoformat()
+        await db.db.execute(
+            """
+            INSERT INTO ai_guild_config (guild_id, provider, feature_flags, updated_at)
+            VALUES (?, 'groq', ?, ?)
+            ON CONFLICT(guild_id) DO UPDATE SET
+                feature_flags = excluded.feature_flags,
+                updated_at = excluded.updated_at
+            """,
+            (guild_id, json.dumps(flags), now_iso),
+        )
+        await db.db.commit()
+        return new_val
 
     async def get_guild_config(self, db, guild_id: int) -> dict[str, Any]:
         await self.ensure_tables(db)
@@ -541,9 +610,56 @@ class AIEngine:
     def _official_key_for(self, provider: str) -> str:
         return {
             "groq": OFFICIAL_GROQ_API_KEY,
+            "sambanova": OFFICIAL_SAMBANOVA_API_KEY,
             "openrouter": OFFICIAL_OPENROUTER_API_KEY,
             "cloudflare": OFFICIAL_CLOUDFLARE_API_TOKEN,
         }.get(provider, "")
+
+    async def complete_vision(
+        self,
+        db,
+        guild_id: int,
+        prompt: str,
+        image_url: str,
+        max_tokens: int = 650,
+    ) -> AIResponse:
+        """看圖辨識：透過 OpenRouter (gpt-4o-mini) 或自訂多模態供應商分析圖片"""
+        cfg = await self.get_guild_config(db, guild_id)
+        provider = (cfg.get("provider") or "openrouter").lower()
+        byok_key, byok_prov = self._resolve_byok(cfg, provider)
+        used_official = False
+
+        if byok_key and byok_prov in ("openrouter", "openai", "gemini"):
+            provider = byok_prov
+            api_key = byok_key
+            model = DEFAULT_MODELS[provider]
+        else:
+            status = await self.get_quota_status(db, guild_id)
+            if not status.is_pro:
+                raise AIBYOKRequiredError("openrouter")
+            if status.is_exhausted:
+                raise AIQuotaExceededError(status)
+            provider = "openrouter"
+            api_key = OFFICIAL_OPENROUTER_API_KEY
+            model = "openai/gpt-4o-mini"
+            used_official = True
+
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": HUMAN_TONE_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt or "請看這張圖片並用自然口語回答或說明重點。"},
+                    {"type": "image_url", "image_url": {"url": image_url}},
+                ],
+            },
+        ]
+        text, tokens = await self._call_provider(provider, api_key, model, messages, max_tokens=max_tokens)
+        updated_status = None
+        if used_official:
+            await self._record_official_usage(db, guild_id, tokens)
+            updated_status = await self.get_quota_status(db, guild_id)
+        return AIResponse(text=text, provider=provider, model=model, used_official_key=used_official, tokens_used=tokens, quota=updated_status)
 
     async def complete(
         self,
@@ -581,7 +697,7 @@ class AIEngine:
                 raise AIBYOKRequiredError(provider)
             if status.is_exhausted:
                 raise AIQuotaExceededError(status)
-            if provider not in ("groq", "openrouter", "cloudflare"):
+            if provider not in ("groq", "sambanova", "openrouter", "cloudflare"):
                 provider = "groq"
             model = cfg.get("model") if cfg.get("provider") == provider else None
             model = model or DEFAULT_MODELS[provider]
@@ -605,7 +721,7 @@ class AIEngine:
         except AIError:
             if not used_official:
                 raise
-            fallback_order = [p for p in ("groq", "openrouter", "cloudflare") if p != provider]
+            fallback_order = [p for p in ("groq", "sambanova", "openrouter", "cloudflare") if p != provider]
             last_err: Exception | None = None
             text, tokens = "", 0
             for fb in fallback_order:

@@ -16,6 +16,7 @@ from discord.ext import commands
 from config import BOT_VERSION, Colors, WEB_BASE_URL
 from utils.ai_actions import handle_ai_with_actions
 from utils.ai_engine import (
+    AI_FEATURE_DEFS,
     AIBYOKRequiredError,
     AIError,
     AIQuotaExceededError,
@@ -406,6 +407,13 @@ class ProviderSelect(discord.ui.Select):
                 default=(current_provider == "groq"),
             ),
             discord.SelectOption(
+                label="SambaNova Cloud 超高速晶片",
+                value="sambanova",
+                description="預設 Meta-Llama-3.3-70B-Instruct，超快且穩定",
+                emoji="🚀",
+                default=(current_provider == "sambanova"),
+            ),
+            discord.SelectOption(
                 label="OpenRouter 多模型路由",
                 value="openrouter",
                 description="預設 openai/gpt-4o-mini，彈性切換主流模型",
@@ -441,6 +449,118 @@ class ProviderSelect(discord.ui.Select):
         )
 
 
+def build_feature_toggle_embed(guild_name: str, flags: dict[str, bool]) -> discord.Embed:
+    lines = []
+    for key, (label, desc, _) in AI_FEATURE_DEFS.items():
+        on = flags.get(key, True)
+        lines.append(f"{'🟢 開啟' if on else '⚫ 關閉'} | **{label}**\n　└ {desc}")
+    embed = discord.Embed(
+        title=f"⚙️ {guild_name} — AI 功能開關總控",
+        description="從下方下拉選單點選任一功能即可即時切換開啟 / 關閉：\n\n" + "\n".join(lines),
+        color=Colors.PRIMARY,
+    )
+    embed.set_footer(text="倉鼠勇者4.0 • 所有 AI 功能皆可獨立開關")
+    return embed
+
+
+class AIFeatureToggleSelect(discord.ui.Select):
+    def __init__(self, flags: dict[str, bool]):
+        options = []
+        for key, (label, desc, _) in AI_FEATURE_DEFS.items():
+            on = flags.get(key, True)
+            options.append(
+                discord.SelectOption(
+                    label=f"[{'開' if on else '關'}] {label}",
+                    value=key,
+                    description=desc[:90],
+                )
+            )
+        super().__init__(placeholder="選擇要切換開關的 AI 功能...", options=options)
+
+    async def callback(self, interaction: discord.Interaction):
+        if not interaction.user.guild_permissions.manage_guild:
+            return await interaction.response.send_message("❌ 需要「管理伺服器」權限才能調整 AI 功能開關。", ephemeral=True)
+        fkey = self.values[0]
+        await ai_engine.toggle_feature(interaction.client.db, interaction.guild_id, fkey)
+        flags = await ai_engine.get_feature_flags(interaction.client.db, interaction.guild_id)
+        await interaction.response.edit_message(
+            embed=build_feature_toggle_embed(interaction.guild.name, flags),
+            view=AIFeatureToggleView(flags),
+        )
+
+
+class AIFeatureToggleView(discord.ui.View):
+    def __init__(self, flags: dict[str, bool]):
+        super().__init__(timeout=300)
+        self.add_item(AIFeatureToggleSelect(flags))
+
+
+class TurtleSoupAskModal(discord.ui.Modal, title="🐢 向海龜湯主持人提問"):
+    q = discord.ui.TextInput(
+        label="輸入你的推論或是非題",
+        placeholder="例如：主角是不是失明了？／他是被熟人害死的嗎？",
+        required=True,
+        max_length=300,
+    )
+
+    def __init__(self, soup_view: "AITurtleSoupView"):
+        super().__init__()
+        self.soup_view = soup_view
+
+    async def on_submit(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        try:
+            res = await ai_engine.complete(
+                interaction.client.db,
+                interaction.guild_id,
+                f"【湯面】{self.soup_view.surface}\n【湯底（絕對不可提前洩露）】{self.soup_view.answer}\n"
+                f"玩家 {interaction.user.display_name} 提問：「{self.q.value}」\n"
+                "請以海龜湯主持人身分回答：只能簡短回應「是」、「不是」、「無關/不重要」，或如果玩家已經猜中核心真相就直接宣布恭喜破關並公布完整湯底！",
+                max_tokens=220,
+                temperature=0.4,
+            )
+            await interaction.followup.send(f"🐢 **{interaction.user.display_name}** 問：「{self.q.value}」\n👉 主持人：{res.text}")
+        except Exception as err:
+            await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+
+class AITurtleSoupView(discord.ui.View):
+    def __init__(self, surface: str, answer: str):
+        super().__init__(timeout=600)
+        self.surface = surface
+        self.answer = answer
+
+    @discord.ui.button(label="💬 提問 / 猜真相", style=discord.ButtonStyle.primary)
+    async def ask_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(TurtleSoupAskModal(self))
+
+    @discord.ui.button(label="💡 給我一個提示", style=discord.ButtonStyle.secondary)
+    async def hint_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.defer()
+        try:
+            res = await ai_engine.complete(
+                interaction.client.db,
+                interaction.guild_id,
+                f"【湯面】{self.surface}\n【湯底】{self.answer}\n請給玩家一個隱晦但有方向感的小提示（30字內，絕不能直接說出答案）。",
+                max_tokens=120,
+            )
+            await interaction.followup.send(f"💡 主持人提示：{res.text}")
+        except Exception as err:
+            await interaction.followup.send(embed=build_ai_error_embed(err), ephemeral=True)
+
+    @discord.ui.button(label="🔓 公布湯底", style=discord.ButtonStyle.danger)
+    async def reveal_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        for child in self.children:
+            child.disabled = True
+        embed = discord.Embed(
+            title="🐢 海龜湯 — 完整湯底揭曉",
+            description=f"**湯面：**\n{self.surface}\n\n**湯底：**\n{self.answer}",
+            color=Colors.GAME,
+        )
+        await interaction.response.edit_message(view=self)
+        await interaction.followup.send(embed=embed)
+
+
 class AIControlCenterView(discord.ui.View):
     """倉鼠勇者4.0 AI 總控台互動 UI"""
 
@@ -455,6 +575,15 @@ class AIControlCenterView(discord.ui.View):
     @discord.ui.button(label="🔑 設定自訂 Key", style=discord.ButtonStyle.secondary, row=1)
     async def btn_byok(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(BYOKConfigModal())
+
+    @discord.ui.button(label="⚙️ AI 功能開關", style=discord.ButtonStyle.primary, row=1)
+    async def btn_toggles(self, interaction: discord.Interaction, button: discord.ui.Button):
+        flags = await ai_engine.get_feature_flags(interaction.client.db, interaction.guild_id)
+        await interaction.response.send_message(
+            embed=build_feature_toggle_embed(interaction.guild.name, flags),
+            view=AIFeatureToggleView(flags),
+            ephemeral=True,
+        )
 
     @discord.ui.button(label="🔄 刷新額度", style=discord.ButtonStyle.secondary, row=1)
     async def btn_refresh(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -553,6 +682,7 @@ class AIGameSelect(discord.ui.Select):
     def __init__(self):
         options = [
             discord.SelectOption(label="🏰 AI 倉鼠地下城 RPG", value="rpg", description="AI 即時生成劇情與按鈕選項的文字冒險", emoji="🏰"),
+            discord.SelectOption(label="🐢 AI 海龜湯主持人", value="turtle_soup", description="AI 出懸疑湯面，大家按按鈕提問猜真相！", emoji="🐢"),
             discord.SelectOption(label="🧠 AI 趣味四選一問答", value="quiz", description="AI 出題 + A/B/C/D 按鈕搶答", emoji="🧠"),
             discord.SelectOption(label="🔮 AI 腦筋急轉彎", value="riddle", description="來一題台灣人會笑出來的腦筋急轉彎", emoji="🔮"),
         ]
@@ -576,6 +706,27 @@ class AIGameSelect(discord.ui.Select):
                     color=Colors.GAME,
                 )
                 await interaction.followup.send(embed=embed, view=AIRPGView(interaction.user.id, history, 1))
+                return
+
+            if val == "turtle_soup":
+                if not await ai_engine.is_feature_enabled(interaction.client.db, interaction.guild_id, "ai_turtle_soup"):
+                    return await interaction.followup.send("⚫ 本伺服器已關閉「AI 海龜湯主持人」功能，請至 `/ai` -> AI 功能開關開啟。", ephemeral=True)
+                res = await ai_engine.complete(
+                    interaction.client.db,
+                    interaction.guild_id,
+                    '請出一題原創且有反轉的懸疑海龜湯，嚴格只回傳 JSON：{"surface":"湯面（80字內）","answer":"完整湯底（120字內）"}',
+                    max_tokens=450,
+                )
+                match = re.search(r"\{.*\}", res.text, re.S)
+                data = json.loads(match.group(0)) if match else {}
+                surface = data.get("surface", "男子走進餐廳點了一碗海龜湯，喝了一口後立刻衝出門外崩潰大哭，為什麼？")
+                answer = data.get("answer", "他曾遇過船難，當時同伴給他喝的並不是海龜湯。")
+                embed = discord.Embed(
+                    title="🐢 AI 海龜湯 — 推理開始！",
+                    description=f"**【湯面】**\n{surface}\n\n點下方「💬 提問 / 猜真相」向主持人問是非題！",
+                    color=Colors.GAME,
+                )
+                await interaction.followup.send(embed=embed, view=AITurtleSoupView(surface, answer))
                 return
 
             if val == "quiz":
@@ -832,12 +983,37 @@ class AIHub(commands.Cog):
                 replied_bot_text = (ref_msg.content or "")[:200]
 
         if not (is_mentioned or is_reply_to_bot):
+            # AI 詐騙話術語意偵測（需於 /ai -> AI 功能開關 手動開啟）
+            if (
+                not message.author.guild_permissions.manage_messages
+                and ("http://" in message.content or "https://" in message.content)
+                and await ai_engine.is_feature_enabled(self.bot.db, message.guild.id, "ai_scam_guard")
+            ):
+                try:
+                    res = await ai_engine.complete(
+                        self.bot.db,
+                        message.guild.id,
+                        f"請判斷這則 Discord 訊息是否為高風險釣魚/詐騙連結（例如假 Nitro、假 Steam、假贈品），只回傳 YES 或 NO：\n{message.content[:400]}",
+                        max_tokens=10,
+                        temperature=0.0,
+                    )
+                    if res.text.strip().upper().startswith("YES"):
+                        embed = discord.Embed(
+                            title="🛡️ AI 詐騙偵測警示",
+                            description=f"偵測到 {message.author.mention} 傳送的連結疑似為高風險詐騙或釣魚訊息，請成員切勿點擊，管理員請儘速確認。",
+                            color=Colors.ERROR,
+                        )
+                        await message.reply(embed=embed, mention_author=False)
+                except Exception:
+                    pass
             return
 
         content = re.sub(rf"<@!?{self.bot.user.id}>", "", message.content).strip()
 
         # 和平委員會自動調解：偵測「吵架分析」（僅限 Pro++ 或已自備 BYOK 金鑰）
         if "吵架分析" in content:
+            if not await ai_engine.is_feature_enabled(self.bot.db, message.guild.id, "ai_peace_arbiter"):
+                return await message.reply("⚫ 本伺服器已關閉「和平委員會吵架分析」功能，請至 `/ai` -> AI 功能開關開啟。", mention_author=False)
             async with message.channel.typing():
                 try:
                     status = await ai_engine.get_quota_status(self.bot.db, message.guild.id)
@@ -890,6 +1066,28 @@ class AIHub(commands.Cog):
                     await message.reply(embed=build_ai_error_embed(err), mention_author=False)
             return
 
+        # AI 看圖辨識（附圖片 @機器人）
+        img_attachment = next(
+            (a for a in message.attachments if (a.content_type or "").startswith("image/")),
+            None,
+        )
+        if img_attachment and await ai_engine.is_feature_enabled(self.bot.db, message.guild.id, "ai_vision"):
+            async with message.channel.typing():
+                try:
+                    res = await ai_engine.complete_vision(
+                        self.bot.db,
+                        message.guild.id,
+                        content or "請看這張圖片，幫我說明重點、找 Bug、翻譯或輕鬆吐槽接梗。",
+                        img_attachment.url,
+                    )
+                    await message.reply(res.text[:1950], mention_author=False)
+                except Exception as err:
+                    await message.reply(embed=build_ai_error_embed(err), mention_author=False)
+            return
+
+        if not await ai_engine.is_feature_enabled(self.bot.db, message.guild.id, "ai_chat"):
+            return
+
         # 解析自訂表情符號 <:name:id> 與貼圖，讓 AI 知道對方丟了什麼表情
         custom_emojis = re.findall(r"<a?:([a-zA-Z0-9_]+):(\d+)>", content)
         sticker_names = [s.name for s in message.stickers] if message.stickers else []
@@ -912,9 +1110,14 @@ class AIHub(commands.Cog):
 
         async with message.channel.typing():
             try:
-                text, action_embed, action_view = await handle_ai_with_actions(
-                    self.bot.db, message.guild, message.channel, message.author, final_prompt
-                )
+                allow_actions = await ai_engine.is_feature_enabled(self.bot.db, message.guild.id, "ai_actions")
+                if allow_actions:
+                    text, action_embed, action_view = await handle_ai_with_actions(
+                        self.bot.db, message.guild, message.channel, message.author, final_prompt
+                    )
+                else:
+                    res = await ai_engine.complete(self.bot.db, message.guild.id, final_prompt, max_tokens=600)
+                    text, action_embed, action_view = res.text, None, None
                 if action_embed:
                     if action_view:
                         await message.reply(embed=action_embed, view=action_view, mention_author=False)
@@ -924,6 +1127,24 @@ class AIHub(commands.Cog):
                     await message.reply(text[:1950], mention_author=False)
             except Exception as err:
                 await message.reply(embed=build_ai_error_embed(err), mention_author=False)
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member: discord.Member):
+        """AI 個人化迎新（需於 /ai -> AI 功能開關 手動開啟）"""
+        if member.bot or not member.guild.system_channel:
+            return
+        if not await ai_engine.is_feature_enabled(self.bot.db, member.guild.id, "ai_welcome"):
+            return
+        try:
+            res = await ai_engine.complete(
+                self.bot.db,
+                member.guild.id,
+                f"新成員「{member.display_name}」剛加入伺服器「{member.guild.name}」，請寫一句自然、有梗、不超過 45 字的台灣口語歡迎詞。",
+                max_tokens=120,
+            )
+            await member.guild.system_channel.send(f"🎉 歡迎 {member.mention}！{res.text}")
+        except Exception:
+            pass
 
 
 async def setup(bot: commands.Bot):

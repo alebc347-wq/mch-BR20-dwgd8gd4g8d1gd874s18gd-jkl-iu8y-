@@ -13,6 +13,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from config import Colors
+from utils.ai_engine import ai_engine
 
 
 class TicketControlView(discord.ui.View):
@@ -40,11 +41,23 @@ class TicketControlView(discord.ui.View):
             ts = msg.created_at.strftime("%Y-%m-%d %H:%M")
             lines.append(f"[{ts}] {msg.author}: {msg.content}")
         transcript = "\n".join(lines) or "（無文字訊息）"
+        summary_text = ""
+        if interaction.guild and await ai_engine.is_feature_enabled(interaction.client.db, interaction.guild_id, "ai_ticket_helper"):
+            try:
+                res = await ai_engine.complete(
+                    interaction.client.db,
+                    interaction.guild_id,
+                    "請用 3 行繁體中文重點整理以下 Discord 客服工單對話的「問題原因」與「處理結果」：\n\n" + transcript[-3000:],
+                    max_tokens=260,
+                )
+                summary_text = f"\n\n🤖 **AI 結案摘要：**\n{res.text}"
+            except Exception:
+                pass
         buf = io.BytesIO(transcript.encode("utf-8"))
         file = discord.File(buf, filename=f"{interaction.channel.name}-transcript.txt")
         try:
             await interaction.user.send(
-                f"📄 你關閉了工單 **{interaction.channel.name}**，附上最近對話紀錄：",
+                f"📄 你關閉了工單 **{interaction.channel.name}**，附上最近對話紀錄：{summary_text}",
                 file=file,
             )
         except Exception:
