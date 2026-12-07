@@ -377,6 +377,15 @@ class AIEngine:
         except Exception:
             return False
 
+    async def is_guild_pro_plus_strict(self, db, guild_id: int) -> bool:
+        """嚴格即時檢查該伺服器是否已訂閱有效的 Pro++ (Ultra) 方案"""
+        if not db or not guild_id:
+            return False
+        try:
+            return bool(await db.is_guild_ultra(guild_id))
+        except Exception:
+            return False
+
     async def get_quota_status(self, db, guild_id: int) -> QuotaStatus:
         await self.ensure_tables(db)
         cfg = await self.get_guild_config(db, guild_id)

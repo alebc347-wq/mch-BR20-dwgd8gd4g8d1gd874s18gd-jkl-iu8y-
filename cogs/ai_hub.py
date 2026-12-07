@@ -28,6 +28,16 @@ from utils.ai_engine import (
 )
 
 
+NEUTRAL_ARBITER_PROMPT = """你是「倉鼠勇者4.0 — 和平委員會自動調解員 (Neutral Arbiter Pro)」。
+請嚴格遵守以下中立調解框架，使用繁體中文（台灣）直接輸出分析，不要有任何討好或寒暄開場白：
+1. 不討好提問者、零廢話直述：把提問者視為單方視角，直接進入結構化分析。
+2. 雙向最強論證 (Equal Steel-Manning)：先公平呈現 A 方與 B 方各自最合理的立場，再指出雙方盲點。
+3. 事實與推論分離：明確區分「客觀事實（對話紀錄中可直接觀察到的內容）」與「待釐清或主觀解讀」。
+4. 去情緒化詞彙：不使用「無理取鬧」「惡意」「明顯錯誤」等道德評斷字眼，改用客觀描述。
+5. 不強行選邊站：除非有明確書面規則，否則不宣告誰贏誰輸，並標註缺少的脈絡。
+6. 結尾必須包含標題「### 給雙方的具體降溫建議」，分別列出「給 A 方（或提問方）的建議」、「給 B 方（或對方）的建議」與「共同止損方向」。"""
+
+
 def build_quota_embed(guild_name: str, status: QuotaStatus) -> discord.Embed:
     """建立 4.0 AI 總控與額度儀表板卡片"""
     if status.has_byok:
@@ -825,6 +835,60 @@ class AIHub(commands.Cog):
             return
 
         content = re.sub(rf"<@!?{self.bot.user.id}>", "", message.content).strip()
+
+        # 和平委員會自動調解：偵測「吵架分析」（僅限 Pro++ 或已自備 BYOK 金鑰）
+        if "吵架分析" in content:
+            async with message.channel.typing():
+                try:
+                    status = await ai_engine.get_quota_status(self.bot.db, message.guild.id)
+                    is_pro_plus = await ai_engine.is_guild_pro_plus_strict(self.bot.db, message.guild.id)
+                    if not (is_pro_plus or status.has_byok):
+                        embed = discord.Embed(
+                            title="⚖️ 和平委員會自動調解 — 需要 Pro++ 或自訂 API Key",
+                            description=(
+                                "「吵架分析（Neutral Arbiter Pro）」為 **Pro++ (Ultra) 專屬功能**。\n"
+                                "你可以透過以下任一方式啟用：\n"
+                                "1. 使用 `/ultra` 升級 **Pro++ (Ultra)** 方案。\n"
+                                "2. 使用 `/ai` 點「🔑 設定自訂 Key」主動貼入自己的 API Key (BYOK)。"
+                            ),
+                            color=Colors.WARNING,
+                        )
+                        await message.reply(embed=embed, mention_author=False)
+                        return
+
+                    lines = []
+                    async for m in message.channel.history(limit=25):
+                        if not m.author.bot and m.content and m.id != message.id:
+                            ts = m.created_at.strftime("%H:%M")
+                            lines.append(f"[{ts}] {m.author.display_name}: {m.content[:200]}")
+                    lines.reverse()
+                    if not lines:
+                        await message.reply("這個頻道最近沒有足夠的對話紀錄可以分析。", mention_author=False)
+                        return
+
+                    arbiter_input = (
+                        f"發起分析者：{message.author.display_name}\n"
+                        f"補充說明：{content}\n\n"
+                        "以下是頻道最近 25 則對話紀錄：\n" + "\n".join(lines)
+                    )
+                    res = await ai_engine.complete(
+                        self.bot.db,
+                        message.guild.id,
+                        arbiter_input,
+                        system_prompt=NEUTRAL_ARBITER_PROMPT,
+                        max_tokens=1100,
+                        temperature=0.3,
+                    )
+                    embed = discord.Embed(
+                        title="⚖️ 和平委員會 — 中立調解分析 (Neutral Arbiter Pro)",
+                        description=res.text[:4000],
+                        color=Colors.PRO,
+                    )
+                    embed.set_footer(text="倉鼠勇者4.0 • 和平委員會中立調解 • 模型：clb 2")
+                    await message.reply(embed=embed, mention_author=False)
+                except Exception as err:
+                    await message.reply(embed=build_ai_error_embed(err), mention_author=False)
+            return
 
         # 解析自訂表情符號 <:name:id> 與貼圖，讓 AI 知道對方丟了什麼表情
         custom_emojis = re.findall(r"<a?:([a-zA-Z0-9_]+):(\d+)>", content)
